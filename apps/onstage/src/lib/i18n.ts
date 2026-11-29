@@ -179,6 +179,11 @@ const ko = {
 	'footer.about': 'SCLS는 한국·일본·글로벌 서브컬처 및 게임 관련 공식 행사 정보를 모아 제공합니다.',
 	'footer.sourceLink': '프로젝트 저장소',
 	'footer.icsAll': '전체 일정 구독',
+	'footer.trademark': '행사명·로고 등 각 행사에 관한 권리는 해당 주최측에 있어요.',
+	'footer.contact': '문의·제보',
+	'footer.issues': 'GitHub Issues',
+	'detail.changeNotice':
+		'일정·가격은 주최측 사정으로 바뀔 수 있어요. 방문 전 공식 공지를 확인해 주세요.',
 
 	'offline.title': '오프라인 상태예요',
 	'offline.unsaved':
@@ -370,6 +375,12 @@ const ja: Record<keyof typeof ko, string> = {
 		'SCLSは韓国・日本・グローバルのサブカルチャー及びゲーム関連の公式イベント情報をまとめて提供します。',
 	'footer.sourceLink': 'プロジェクトリポジトリ',
 	'footer.icsAll': '全イベントを購読',
+	'footer.trademark':
+		'イベント名・ロゴなど各イベントに関する権利は、それぞれの主催者に帰属します。',
+	'footer.contact': 'お問い合わせ・情報提供',
+	'footer.issues': 'GitHub Issues',
+	'detail.changeNotice':
+		'日程・価格は主催者の都合により変更される場合があります。お出かけ前に公式のお知らせをご確認ください。',
 
 	'offline.title': 'オフラインです',
 	'offline.unsaved':
@@ -562,6 +573,12 @@ const en: Record<keyof typeof ko, string> = {
 		'SCLS collects official subculture and game event information across Korea, Japan, and worldwide.',
 	'footer.sourceLink': 'Project repository',
 	'footer.icsAll': 'Subscribe to all events',
+	'footer.trademark':
+		'Event names, logos, and related rights belong to their respective organizers.',
+	'footer.contact': 'Contact & reports',
+	'footer.issues': 'GitHub Issues',
+	'detail.changeNotice':
+		"Dates and prices may change at the organizer's discretion. Please check the official announcements before you go.",
 
 	'offline.title': "You're offline",
 	'offline.unsaved':

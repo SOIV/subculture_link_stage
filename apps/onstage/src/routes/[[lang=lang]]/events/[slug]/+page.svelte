@@ -256,6 +256,8 @@
 				</li>
 			{/each}
 		</ul>
+		<!-- 일정·가격을 보는 순간 함께 보이도록 일정 카드 맨 아래에 작게 둔다. -->
+		<p class="mt-3 text-xs text-zinc-500 dark:text-zinc-400">{t(locale, 'detail.changeNotice')}</p>
 	</section>
 
 	{#if hasTicketInfo}
