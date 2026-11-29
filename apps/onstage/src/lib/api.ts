@@ -54,7 +54,13 @@ export type EventTranslation = {
 	sourceLocale: string | null;
 } | null;
 
-export type EventVenueSummary = { id: string; slug: string; name: string };
+export type EventVenueSummary = {
+	id: string;
+	slug: string;
+	name: string;
+	/** 장소 이름의 번역 출처(번역 이름이 없어 기준 이름을 쓰면 null). 이전 API 응답에는 없다. */
+	translation?: EventTranslation;
+};
 export type EventVenueDetail = EventVenueSummary & {
 	address: string | null;
 	latitude: number | null;
@@ -76,7 +82,14 @@ export type EventSummary = {
 	endsAt: string | null;
 	isAllDay: boolean;
 	venue: EventVenueSummary | null;
-	eventSeries: { id: string; slug: string } | null;
+	eventSeries: {
+		id: string;
+		slug: string;
+		/** 요청 언어의 시리즈 이름(없으면 null). 이전 API 응답에는 없다. */
+		title?: string | null;
+		/** 시리즈 이름의 번역 출처. 이전 API 응답에는 없다. */
+		translation?: EventTranslation;
+	} | null;
 	schedules: EventScheduleItem[];
 	tags: string[];
 	officialUrl: string;
@@ -114,6 +127,8 @@ export type EventSeriesEventRef = {
 	slug: string;
 	status: EventStatus;
 	title: string | null;
+	/** 회차 제목의 번역 출처. 이전 API 응답에는 없다. */
+	translation?: EventTranslation;
 	countryCode: string | null;
 	isOnline: boolean;
 	startsAt: string | null;
@@ -128,6 +143,8 @@ export type EventSeriesSummary = {
 	locale: Locale;
 	title: string | null;
 	summary: string | null;
+	/** 시리즈 이름·요약의 번역 출처. 이전 API 응답에는 없다. */
+	translation?: EventTranslation;
 	foundedYear: number | null;
 	officialUrl: string | null;
 	/** 회차 개최국(최근 회차부터, 중복 없이). 온라인 전용 회차는 국가가 없어 빠진다. */
@@ -148,6 +165,8 @@ export type Venue = {
 	id: string;
 	slug: string;
 	name: string;
+	/** 장소 이름의 번역 출처. 이전 API 응답에는 없다. */
+	translation?: EventTranslation;
 	countryCode: string;
 	address: string | null;
 	latitude: number | null;

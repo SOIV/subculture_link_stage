@@ -7,6 +7,7 @@
 	import MapPin from '@lucide/svelte/icons/map-pin';
 	import CountryBadge from '$lib/components/CountryBadge.svelte';
 	import EditionPhaseBadge from '$lib/components/EditionPhaseBadge.svelte';
+	import AutoTranslatedBadge from '$lib/components/AutoTranslatedBadge.svelte';
 	import EventCard from '$lib/components/EventCard.svelte';
 	import { eventPeriod, formatHistoryPeriod } from '$lib/format';
 	import { localeHref, t, tv } from '$lib/i18n';
@@ -21,6 +22,7 @@
 		seriesOverview
 	} from '$lib/series';
 	import { buildTagIndex } from '$lib/tags';
+	import { needsTranslationReview } from '$lib/translation';
 	import { accentColor } from '$lib/theme';
 	import { safeExternalUrl } from '$lib/url';
 	import type { PageProps } from './$types';
@@ -83,6 +85,9 @@
 				class="font-display text-3xl font-semibold tracking-tight text-zinc-900 sm:text-4xl dark:text-zinc-50"
 			>
 				{series.title ?? series.slug}
+				{#if needsTranslationReview(series.translation)}
+					<AutoTranslatedBadge {locale} />
+				{/if}
 			</h1>
 			{#if series.summary}
 				<p class="max-w-3xl text-lg text-zinc-600 dark:text-zinc-300">{series.summary}</p>
@@ -178,6 +183,9 @@
 										<div class="min-w-0 flex-1">
 											<p class="font-medium text-zinc-900 dark:text-zinc-100">
 												{event.title ?? event.slug}
+												{#if needsTranslationReview(event.translation)}
+													<AutoTranslatedBadge {locale} />
+												{/if}
 											</p>
 											<p
 												class="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-zinc-500 dark:text-zinc-400"
@@ -190,6 +198,9 @@
 													{event.isOnline
 														? t(locale, 'card.online')
 														: (event.venue?.name ?? t(locale, 'card.venueUnknown'))}
+													{#if !event.isOnline && needsTranslationReview(event.venue?.translation)}
+														<AutoTranslatedBadge {locale} />
+													{/if}
 												</span>
 											</p>
 										</div>

@@ -23,7 +23,9 @@
 	import { venueMapLinks } from '$lib/map';
 	import { eventJsonLd, jsonLdScript } from '$lib/seo';
 	import { accentColor } from '$lib/theme';
+	import { needsTranslationReview } from '$lib/translation';
 	import { safeExternalUrl } from '$lib/url';
+	import AutoTranslatedBadge from '$lib/components/AutoTranslatedBadge.svelte';
 	import CountryBadge from '$lib/components/CountryBadge.svelte';
 	import type { PageProps } from './$types';
 
@@ -34,8 +36,14 @@
 		const data = eventJsonLd(event, page.url.origin + localeHref(locale, `/events/${event.slug}`));
 		return data ? jsonLdScript(data) : null;
 	});
-	// 공식 표기가 없는 언어라 이 화면이 직접 옮긴 제목/설명 — 번역 검수 전이라는 표시.
-	let needsReview = $derived(event.translation?.status === 'REVIEW_REQUIRED');
+	// 공식 표기가 없는 언어라 이 화면이 직접 옮긴 제목/설명·장소·시리즈 이름 — 번역 검수 전이라는 표시.
+	// 상단 안내문은 이 중 하나라도 해당하면 보인다. 장소 이름 옆에는 따로 배지를 붙인다.
+	let venueNeedsReview = $derived(needsTranslationReview(event.venue?.translation));
+	let needsReview = $derived(
+		needsTranslationReview(event.translation) ||
+			venueNeedsReview ||
+			needsTranslationReview(event.eventSeries?.translation)
+	);
 	// 시리즈 단위로 같은 색이 나오게 한다(목록 카드와 동일한 기준) — 단독 행사는 자기 slug로 대신한다.
 	let accent = $derived(accentColor(event.eventSeries?.slug ?? event.slug));
 	// API가 정렬을 보장하지 않으므로(§public-events.ts) 화면에서 시간순으로 정렬한다. 같은 시각이면 국내 →
@@ -122,7 +130,9 @@
 						href={localeHref(locale, `/series/${event.eventSeries.slug}`)}
 						class="relative inline-flex items-center gap-0.5 rounded-md bg-zinc-100 px-2 py-1 transition-colors after:absolute after:inset-x-0 after:-inset-y-2 hover:bg-zinc-200 hover:text-zinc-900 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] dark:hover:text-zinc-50"
 					>
-						{t(locale, 'detail.series')} · {data.seriesTitles.get(event.eventSeries.slug) ??
+						<!-- 새 API는 요청 언어의 시리즈 이름을 행사 응답에 함께 준다. 이전 응답이면 시리즈 목록에서 찾는다. -->
+						{t(locale, 'detail.series')} · {event.eventSeries.title ??
+							data.seriesTitles.get(event.eventSeries.slug) ??
 							event.eventSeries.slug}
 						<ChevronRight class="size-3.5" aria-hidden="true" />
 					</a>
@@ -169,7 +179,12 @@
 				<MapPin class="size-4" aria-hidden="true" />{t(locale, 'detail.venue')}
 			</h2>
 			{#if event.venue}
-				<p class="font-medium">{event.venue.name}</p>
+				<p class="font-medium">
+					{event.venue.name}
+					{#if venueNeedsReview}
+						<AutoTranslatedBadge {locale} />
+					{/if}
+				</p>
 				{#if event.venue.address}
 					<p class="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">{event.venue.address}</p>
 				{/if}

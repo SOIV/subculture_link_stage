@@ -11,7 +11,7 @@ import {
 	sortSeriesCards
 } from './series';
 import { buildTagIndex } from './tags';
-import { eventSummary, schedule } from './test-fixtures';
+import { eventSummary, schedule, seriesEventRef, seriesSummary } from './test-fixtures';
 
 // KST 2026-11-26 12:00
 const NOW = new Date('2026-11-26T03:00:00Z');
@@ -375,5 +375,32 @@ describe('시리즈 회차 API의 연혁(끝난·취소 회차 포함)', () => {
 		expect(overview.next?.event.slug).toBe('cw-339');
 		expect(overview.latest?.slug).toBe('cw-338');
 		expect(overview.editionCount).toBe(4);
+	});
+});
+
+describe('cardFromSummary — 회차 제목 번역 출처', () => {
+	it('다음·최근 회차의 translation을 카드에 넘긴다(새 API 응답)', () => {
+		const card = cardFromSummary(
+			seriesSummary({
+				nextEvent: seriesEventRef({ startsAt: '2026-12-01T00:00:00Z' }),
+				latestEvent: seriesEventRef({
+					slug: 'wonderlivet-2025',
+					status: 'ENDED',
+					startsAt: '2025-12-01T00:00:00Z',
+					endsAt: '2025-12-02T00:00:00Z',
+					translation: null
+				})
+			}),
+			NOW
+		);
+		expect(card.next?.edition.translation?.status).toBe('REVIEW_REQUIRED');
+		expect(card.latest?.translation).toBeNull();
+	});
+
+	it('translation이 없는 이전 응답은 undefined로 둔다', () => {
+		const { translation: _omit, ...oldRef } = seriesEventRef({ startsAt: '2026-12-01T00:00:00Z' });
+		void _omit;
+		const card = cardFromSummary(seriesSummary({ nextEvent: oldRef }), NOW);
+		expect(card.next?.edition.translation).toBeUndefined();
 	});
 });

@@ -7,6 +7,8 @@
 	import { seriesCategoryTags, type SeriesCardData } from '$lib/series';
 	import type { TagIndex } from '$lib/tags';
 	import { accentColor } from '$lib/theme';
+	import { needsTranslationReview } from '$lib/translation';
+	import AutoTranslatedBadge from './AutoTranslatedBadge.svelte';
 	import CountryBadge from './CountryBadge.svelte';
 	import EditionPhaseBadge from './EditionPhaseBadge.svelte';
 
@@ -62,6 +64,9 @@
 			class="mt-3 font-display text-lg leading-snug font-semibold text-zinc-900 dark:text-zinc-50"
 		>
 			{series.title ?? series.slug}
+			{#if needsTranslationReview(series.translation)}
+				<AutoTranslatedBadge {locale} />
+			{/if}
 		</h2>
 
 		{#if series.summary}
@@ -91,6 +96,9 @@
 							<p class="text-xs text-zinc-500 dark:text-zinc-400">{t(locale, shown.label)}</p>
 							<p class="mt-1 font-medium text-zinc-900 dark:text-zinc-100">
 								{shown.edition.title ?? shown.edition.slug}
+								{#if needsTranslationReview(shown.edition.translation)}
+									<AutoTranslatedBadge {locale} />
+								{/if}
 							</p>
 							<p class="mt-0.5 text-zinc-600 tabular-nums dark:text-zinc-400">
 								{formatCardPeriod(locale, shown.edition.range, now())}

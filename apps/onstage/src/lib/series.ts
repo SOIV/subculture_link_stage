@@ -7,7 +7,13 @@
 // 전체 행사 목록(/v1/events)을 받아 시리즈별로 묶던 배포 전 대체 경로는 새 API 배포 뒤 지웠다.
 //
 // 날짜는 모두 회차 시간대 기준 "날짜"로 비교한다($lib/dates.ts) — 서버(UTC)와 브라우저 결과가 같다.
-import type { EventSeriesEventRef, EventSeriesSummary, EventStatus, EventSummary } from './api';
+import type {
+	EventSeriesEventRef,
+	EventTranslation,
+	EventSeriesSummary,
+	EventStatus,
+	EventSummary
+} from './api';
 import { dayKey, dayNumber } from './dates';
 import { countryTimezone, eventPeriod, type TimeRange } from './format';
 import { lastDayOf } from './schedule';
@@ -64,6 +70,8 @@ export function compareByStart(a: EventSummary, b: EventSummary): number {
 export type EditionBrief = {
 	slug: string;
 	title: string | null;
+	/** 회차 제목의 번역 출처(이전 API 응답에는 없다). */
+	translation?: EventTranslation;
 	status: EventStatus;
 	isOnline: boolean;
 	range: TimeRange;
@@ -74,6 +82,7 @@ export function briefFromRef(ref: EventSeriesEventRef): EditionBrief {
 	return {
 		slug: ref.slug,
 		title: ref.title,
+		translation: ref.translation,
 		status: ref.status,
 		isOnline: ref.isOnline,
 		range: {

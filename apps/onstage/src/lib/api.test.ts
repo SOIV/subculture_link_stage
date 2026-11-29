@@ -2,8 +2,16 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('$env/static/public', () => ({ PUBLIC_API_BASE_URL: 'https://api.test/v1' }));
 
-const { getEvent, getEventSeries, listEventSeriesEvents, listEvents, orFallback, ScLsApiError } =
-	await import('./api');
+const {
+	getEvent,
+	getEventSeries,
+	listEventSeries,
+	listEventSeriesEvents,
+	listEvents,
+	orFallback,
+	ScLsApiError
+} = await import('./api');
+const { seriesEventRef, seriesSummary, translatedEventDetail } = await import('./test-fixtures');
 
 function jsonResponse(body: unknown, status = 200, contentType = 'application/json') {
 	return new Response(JSON.stringify(body), { status, headers: { 'content-type': contentType } });
@@ -133,6 +141,40 @@ describe('시리즈 API', () => {
 		expect(
 			await getEventSeries(fetchReturning(jsonResponse({ success: true, data })), 'agf', 'ko')
 		).toEqual(data);
+	});
+});
+
+describe('시리즈·장소 번역 출처(새 응답 모양)', () => {
+	it('행사 상세의 venue.translation·eventSeries.title·translation을 그대로 돌려준다', async () => {
+		const data = translatedEventDetail();
+		const event = await getEvent(
+			fetchReturning(jsonResponse({ success: true, data })),
+			'wonderlivet-2026',
+			'ja'
+		);
+		expect(event?.venue?.translation).toEqual({
+			source: 'MACHINE',
+			status: 'REVIEW_REQUIRED',
+			sourceLocale: 'ko'
+		});
+		expect(event?.eventSeries).toMatchObject({ title: 'ワンダーリベット' });
+	});
+
+	it('시리즈 목록 항목과 다음 회차의 translation을 그대로 돌려준다', async () => {
+		const data = { count: 1, items: [seriesSummary({ nextEvent: seriesEventRef() })] };
+		const list = await listEventSeries(fetchReturning(jsonResponse({ success: true, data })), 'ja');
+		expect(list.items[0].translation?.status).toBe('REVIEW_REQUIRED');
+		expect(list.items[0].nextEvent?.translation?.status).toBe('REVIEW_REQUIRED');
+	});
+
+	it('translation이 없는 이전 응답도 그대로 받는다', async () => {
+		const data = { id: 's1', slug: 'agf', title: 'AGF', description: null };
+		const series = await getEventSeries(
+			fetchReturning(jsonResponse({ success: true, data })),
+			'agf',
+			'ko'
+		);
+		expect(series?.translation).toBeUndefined();
 	});
 });
 
