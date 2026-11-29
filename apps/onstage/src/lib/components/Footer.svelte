@@ -13,8 +13,8 @@
 		class="mx-auto flex max-w-7xl flex-col gap-4 px-4 pt-10 pb-[calc(2.5rem+env(safe-area-inset-bottom))] text-sm text-zinc-500 sm:flex-row sm:items-start sm:justify-between sm:px-6 lg:px-8 dark:text-zinc-400"
 	>
 		<div class="max-w-xl space-y-2">
-			<p class="font-display text-base font-semibold text-zinc-800 dark:text-zinc-100">
-				{t(locale, 'site.name')}
+			<p class="font-display text-base font-semibold text-balance text-zinc-800 dark:text-zinc-100">
+				{t(locale, 'footer.siteName')}
 			</p>
 			<p>{t(locale, 'footer.about')}</p>
 		</div>
