@@ -85,7 +85,7 @@
 				class="font-display text-3xl font-semibold tracking-tight text-zinc-900 sm:text-4xl dark:text-zinc-50"
 			>
 				{series.title ?? series.slug}
-				{#if needsTranslationReview(series.translation)}
+				{#if needsTranslationReview(series.translation, locale)}
 					<AutoTranslatedBadge {locale} />
 				{/if}
 			</h1>
@@ -183,7 +183,7 @@
 										<div class="min-w-0 flex-1">
 											<p class="font-medium text-zinc-900 dark:text-zinc-100">
 												{event.title ?? event.slug}
-												{#if needsTranslationReview(event.translation)}
+												{#if needsTranslationReview(event.translation, locale)}
 													<AutoTranslatedBadge {locale} />
 												{/if}
 											</p>
@@ -198,7 +198,7 @@
 													{event.isOnline
 														? t(locale, 'card.online')
 														: (event.venue?.name ?? t(locale, 'card.venueUnknown'))}
-													{#if !event.isOnline && needsTranslationReview(event.venue?.translation)}
+													{#if !event.isOnline && needsTranslationReview(event.venue?.translation, locale)}
 														<AutoTranslatedBadge {locale} />
 													{/if}
 												</span>

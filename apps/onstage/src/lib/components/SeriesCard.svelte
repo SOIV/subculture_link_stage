@@ -64,7 +64,7 @@
 			class="mt-3 font-display text-lg leading-snug font-semibold text-zinc-900 dark:text-zinc-50"
 		>
 			{series.title ?? series.slug}
-			{#if needsTranslationReview(series.translation)}
+			{#if needsTranslationReview(series.translation, locale)}
 				<AutoTranslatedBadge {locale} />
 			{/if}
 		</h2>
@@ -96,7 +96,7 @@
 							<p class="text-xs text-zinc-500 dark:text-zinc-400">{t(locale, shown.label)}</p>
 							<p class="mt-1 font-medium text-zinc-900 dark:text-zinc-100">
 								{shown.edition.title ?? shown.edition.slug}
-								{#if needsTranslationReview(shown.edition.translation)}
+								{#if needsTranslationReview(shown.edition.translation, locale)}
 									<AutoTranslatedBadge {locale} />
 								{/if}
 							</p>

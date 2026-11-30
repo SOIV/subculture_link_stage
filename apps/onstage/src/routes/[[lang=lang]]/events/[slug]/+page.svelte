@@ -39,8 +39,8 @@
 	// 상단 안내문은 둘 중 하나라도 해당하면 보인다. 장소 이름은 표시하지 않는다(2026-12-01 결정 —
 	// API의 venue.translation은 하위 호환을 위해 그대로 오지만 화면에서는 쓰지 않는다).
 	let needsReview = $derived(
-		needsTranslationReview(event.translation) ||
-			needsTranslationReview(event.eventSeries?.translation)
+		needsTranslationReview(event.translation, locale) ||
+			needsTranslationReview(event.eventSeries?.translation, locale)
 	);
 	// 시리즈 단위로 같은 색이 나오게 한다(목록 카드와 동일한 기준) — 단독 행사는 자기 slug로 대신한다.
 	let accent = $derived(accentColor(event.eventSeries?.slug ?? event.slug));

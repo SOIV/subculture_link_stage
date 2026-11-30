@@ -33,7 +33,7 @@
 
 	let period = $derived(eventPeriod(event));
 	// 공식 표기가 없는 언어라 이 화면이 직접 옮긴 제목 — 번역 검수 전이라는 표시.
-	let needsReview = $derived(needsTranslationReview(event.translation));
+	let needsReview = $derived(needsTranslationReview(event.translation, locale));
 	// 시리즈 단위로 같은 색이 나오게 한다 — 단독 행사는 자기 slug로 대신한다.
 	let accent = $derived(accentColor(event.eventSeries?.slug ?? event.slug));
 	let chips = $derived(pickCardTags(event.tags, tagIndex, MAX_TAG_CHIPS));
