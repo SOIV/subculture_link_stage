@@ -1,0 +1,12 @@
+# 데이터 작업 기록
+
+실제 운영 DB에 넣은 데이터 작업의 사람용 보고서. 코드·스크립트가 읽는 JSON(plan·audit·seed-data)은 `scls-platform/docs/data/`, `scls-platform/apps/api/src/scripts/seed-data/`에 있다. 기준 문서는 [12. 데이터 이름·언어·출처 기준](../plan/12-data-naming-locale-source-standard.md).
+
+## 2026-11
+
+- 1차 빈 칸 보완 — [fill-empty-2026-11-report.md](2026-11/fill-empty-2026-11-report.md)
+- 2026-12~2027-06 새 행사 후보 표 — [candidates-2026-12_2027-06.md](2026-11/candidates-2026-12_2027-06.md)
+- 승인 후보 11개 2차 입력 — [approved-candidates-2026-11-report.md](2026-11/approved-candidates-2026-11-report.md), 진행 기록 [approved-candidates-progress.md](2026-11/approved-candidates-progress.md)
+- 데이터 채우기 3차 — [fill-3-2026-11-report.md](2026-11/fill-3-2026-11-report.md), 진행 메모 [fill-3-progress.md](2026-11/fill-3-progress.md)
+- 3차 후속: 시리즈 창설 연도 6칸 — [fill-3-founded-years-2026-11-report.md](2026-11/fill-3-founded-years-2026-11-report.md)
+- 이름 번역 출처 감사 — [translation-source-audit-2026-11.md](2026-11/translation-source-audit-2026-11.md)
