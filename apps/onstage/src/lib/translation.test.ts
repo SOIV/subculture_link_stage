@@ -18,6 +18,32 @@ describe('needsTranslationReview', () => {
 		expect(needsTranslationReview({ ...machineKo, source: 'OFFICIAL' }, 'en')).toBe(false);
 	});
 
+	it('새 API의 machineTranslated가 있으면 그 값만 따른다', () => {
+		// 원문 행: sourceLocale이 null이어도 원문이면 표시하지 않는다.
+		const originalRow = { source: 'MACHINE', status: 'REVIEW_REQUIRED', sourceLocale: null };
+		expect(
+			needsTranslationReview({ ...originalRow, original: true, machineTranslated: false }, 'ko')
+		).toBe(false);
+		expect(
+			needsTranslationReview(
+				{ ...machineKo, status: 'GENERATED', original: false, machineTranslated: true },
+				'en'
+			)
+		).toBe(true);
+		expect(
+			needsTranslationReview(
+				{
+					source: 'HUMAN',
+					status: 'REVIEW_REQUIRED',
+					sourceLocale: 'ko',
+					original: false,
+					machineTranslated: false
+				},
+				'en'
+			)
+		).toBe(false);
+	});
+
 	it('translation이 없거나(이전 API) null이면 표시하지 않는다', () => {
 		expect(needsTranslationReview(undefined, 'en')).toBe(false);
 		expect(needsTranslationReview(null, 'en')).toBe(false);

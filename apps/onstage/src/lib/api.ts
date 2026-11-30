@@ -52,6 +52,10 @@ export type EventTranslation = {
 	source: string;
 	status: string;
 	sourceLocale: string | null;
+	/** 이 이름이 그 엔터티의 원문 언어 이름인지(새 API부터). */
+	original?: boolean;
+	/** 원문이 아니고 출처가 자동 번역(MACHINE)인지(새 API부터) — "자동 번역" 표시 조건. */
+	machineTranslated?: boolean;
 } | null;
 
 export type EventVenueSummary = {
