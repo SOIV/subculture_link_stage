@@ -1,6 +1,8 @@
 node_modules
 
 # Output
+# 새 버전 재현(scripts/repro-update.mjs)이 빌드를 복사해 두는 곳
+/.repro-update
 .output
 .vercel
 .netlify

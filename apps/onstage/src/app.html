@@ -36,6 +36,120 @@
 				}
 			})();
 		</script>
+		<!-- 새 버전 새로고침 보호. "새 버전" 안내의 새로고침($lib/pwa.svelte.ts)으로 열린 화면에서 앱이 시작하지
+		     못하면(흰 화면) 한 번만 다시 새로 고치고, 그 원인을 콘솔에 남긴다. 앱 스크립트가 실패해도 돌아야 해서
+		     여기 둔다. 표시를 꺼낸 뒤 바로 지우므로 다시 열린 화면에서는 돌지 않는다(무한 새로고침 없음).
+		     주소에 ?debug=update를 붙이면 이 탭에서 진단 기록을 켠다(?debug=off로 끔 — README "새 버전 진단").
+		     규칙·값은 $lib/update-guard.ts에 적었고 같아야 한다(update-guard.test.ts가 확인). -->
+		<script nonce="%sveltekit.nonce%" data-scls-update-guard>
+			(function () {
+				var ss, raw, mark, debug;
+				try {
+					ss = window.sessionStorage;
+					if (/[?&]debug=update(&|$)/.test(location.search)) ss.setItem('scls-debug-update', '1');
+					if (/[?&]debug=off(&|$)/.test(location.search)) ss.removeItem('scls-debug-update');
+					debug = ss.getItem('scls-debug-update') === '1';
+					var prev = ss.getItem('scls-update-diag');
+					if (prev) {
+						ss.removeItem('scls-update-diag');
+						console.warn(
+							'[SCLS 새 버전] 새로고침 뒤 화면을 그리지 못해 한 번 더 새로 고쳤어요. 원인 기록:',
+							prev
+						);
+					}
+					raw = ss.getItem('scls-update-reload');
+					ss.removeItem('scls-update-reload');
+					mark = raw ? JSON.parse(raw) : null;
+				} catch (e) {
+					return;
+				}
+				var root = document.documentElement;
+				var fresh = Boolean(mark && mark.at > 0 && Date.now() - mark.at <= 30000);
+				if (fresh) root.setAttribute('data-scls-update-reloaded', String(mark.via));
+				if (debug) root.setAttribute('data-scls-debug-update', '');
+				if (!fresh && !debug) return;
+				var errors = [];
+				var done = false;
+				var t0 = Date.now();
+				function clean(text) {
+					return String(text)
+						.replace(/[?#][^\s'"]*/g, '')
+						.replace(location.origin, '')
+						.slice(0, 200);
+				}
+				function started() {
+					return root.hasAttribute('data-scls-started');
+				}
+				function blank() {
+					return !document.body || !document.body.innerText || !document.body.innerText.trim();
+				}
+				function report(stage) {
+					var sw = navigator.serviceWorker;
+					return JSON.stringify({
+						stage: stage,
+						via: fresh ? String(mark.via) : null,
+						afterMs: Date.now() - t0,
+						started: started(),
+						controlled: Boolean(sw && sw.controller),
+						savedHtml: root.hasAttribute('data-scls-saved-at'),
+						errors: errors.slice(0, 10)
+					});
+				}
+				function recover(stage) {
+					if (done) return;
+					done = true;
+					var diag = report(stage);
+					if (!fresh) {
+						// 진단만 켠 보통 방문 — 기록만 남기고 새로 고치지 않는다.
+						console.warn('[SCLS 새 버전] 진단: 화면을 그리지 못했어요', diag);
+						return;
+					}
+					console.warn('[SCLS 새 버전] 화면을 그리지 못해 한 번 더 새로 고칩니다:', diag);
+					try {
+						ss.setItem('scls-update-diag', diag);
+					} catch (e) {}
+					location.reload();
+				}
+				function soon() {
+					setTimeout(function () {
+						if (!started()) recover('load-failed');
+					}, 1500);
+				}
+				window.addEventListener(
+					'error',
+					function (event) {
+						var el = event.target;
+						if (el && el !== window && (el.tagName === 'SCRIPT' || el.tagName === 'LINK')) {
+							var url = String(el.src || el.href || '');
+							errors.push('load ' + clean(url));
+							if (url.indexOf('/_app/') >= 0) soon();
+						} else if (event.message) {
+							errors.push('error ' + clean(event.message));
+						}
+					},
+					true
+				);
+				window.addEventListener('unhandledrejection', function (event) {
+					var reason = event.reason;
+					var text = String((reason && reason.message) || reason);
+					errors.push('rejection ' + clean(text));
+					if (
+						/dynamically imported module|Importing a module script failed|error loading dynamically/i.test(
+							text
+						)
+					)
+						soon();
+				});
+				setTimeout(function () {
+					if (!started()) recover('not-started');
+					else if (blank()) recover('blank');
+					else if (debug && !done) {
+						done = true;
+						console.info('[SCLS 새 버전] 진단: 정상 시작', report('ok'));
+					}
+				}, 8000);
+			})();
+		</script>
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
 		<link

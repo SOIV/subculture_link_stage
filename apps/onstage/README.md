@@ -42,6 +42,7 @@ src/
 │  ├─ dates.ts               일정 시간대 기준 날짜 계산(같은 날·종일 마지막 날)
 │  ├─ clock.svelte.ts        화면 공통 "지금" 시각(15분 경계·화면 복귀 때 갱신)
 │  ├─ pwa.svelte.ts          service worker와 앱 연결(새 버전 안내, 데이터 저장·첫 방문 저장, 저장본 안내)
+│  ├─ update-guard.ts        새 버전 새로고침 보호(흰 화면이면 1회 다시 새로 고침)·진단 스위치 약속값
 │  ├─ offline-data.ts        서버 렌더 HTML에 실려 온 API 응답 꺼내기(오프라인 저장용)
 │  ├─ sw/cache.ts            service worker 캐시 도우미(저장 실패해도 네트워크 응답 유지)
 │  ├─ url.ts                 외부 주소를 http(s)만 링크로 만들기
@@ -70,6 +71,27 @@ static/icons/                 앱 아이콘(임시 — 디자인 확정 전)
 - 첫 방문한 페이지는 worker가 처음 페이지를 맡을 때 그 데이터를 저장하고, 그 언어의 시작 화면 데이터도 미리 받아 둔다.
 - 개발 서버(`pnpm dev`)에서도 service worker가 등록된다. 이상하면 브라우저 개발자 도구 → Application → Service workers에서 해제한다.
 - 오프라인 시험은 운영 빌드로 한다(`pnpm build` 뒤 `pnpm preview`). Windows에서는 `pnpm preview`를 띄운 채 다시 빌드하면 `.svelte-kit/cloudflare`가 잠겨 지난 빌드가 그대로 나간다 — 미리보기를 멈추고 빌드한다. 페이지를 몇 개 본 뒤 서버를 끄고 다시 연다(개발자 도구로 할 때는 Network의 Offline이 아니라 Application → Service workers의 Offline을 켠다 — Network 쪽은 service worker의 요청까지 막지 못할 수 있다).
+
+## 새 버전 재현·진단
+
+새 버전 안내의 "새로 고침" 뒤 흰 화면 제보(2026-12-01, [작업 로그](../../docs/devlog/2026-12.md)) 때문에 둔 도구다.
+
+- 자동 복구: 안내로 새로 고친 화면이 앱 파일을 못 읽거나 8초 안에 시작하지 못하면(화면이 비어도) **한 번만** 다시 새로 고친다. 그때 콘솔에 `[SCLS 새 버전]`으로 시작하는 경고와 원인 기록(단계·오류, 주소는 경로만)이 남는다. 개발자 도구 Console의 "Preserve log"(로그 유지)를 켜 두면 새로고침 전 기록도 남는다.
+- 진단 스위치(운영에서도 됨): 주소 끝에 `?debug=update`를 붙여 연다 → 이 탭에서 진단이 켜지고 새 버전 안내가 한 번 뜬다. 누르면 실제 새로고침 길을 타고, Console에 worker 상태·새로고침 경로·시작 결과가 `[SCLS 새 버전]`으로 남는다. 끄려면 `?debug=off` 또는 탭을 닫는다. 다른 사용자에게는 영향이 없다. 진짜 새 버전이 없을 때는 "기다리는 worker 없음" 길(`no-waiting`)만 시험된다.
+- 재현 도구(진짜 새 버전으로 바꿈):
+
+  | 하고 싶은 것            | 명령                                                              | 열 주소                                           |
+  | ----------------------- | ----------------------------------------------------------------- | ------------------------------------------------- |
+  | 이 PC에서               | `pnpm repro:update`                                               | `http://localhost:4173`                           |
+  | 이 PC에서 https로       | `pnpm repro:update -- --https --cert <인증서.pem> --key <키.pem>` | `https://localhost:4173`                          |
+  | AdGuard·확장까지 그대로 | `pnpm repro:update -- --remote`                                   | 출력에 나오는 `https://update-repro-…workers.dev` |
+  1. 명령을 실행하면 버전 A를 빌드해 띄운다. 평소 크롬으로 주소를 열고 화면을 1~2개 둘러본다.
+  2. 터미널에서 엔터 → 버전 B를 다시 빌드해(앱 버전·파일 이름이 바뀜) 바꿔 띄운다.
+  3. 열어 둔 탭에서 F5를 한 번 누르면 잠시 뒤 새 버전 안내가 뜬다. 안내의 "새로 고침"을 누른다.
+  4. 흰 화면이면 Console·Network(빨간 줄)를 캡처한다. 끝나면 터미널에서 엔터(서버 멈춤).
+
+- 한계: AdGuard는 보통 `localhost`를 걸러내지 않아서 이 PC 모드로는 AdGuard 영향이 안 겹칠 수 있다. https 이 PC 모드는 브라우저가 믿는 인증서(예: mkcert)가 있어야 service worker가 등록된다(인증서 없이 `--https`만 주면 등록 안 됨). AdGuard까지 재현하려면 `--remote`가 가장 가깝다 — `wrangler login`이 필요하고, 운영 주소가 아닌 미리보기 버전으로만 올라간다(운영 트래픽은 그대로).
+- 빌드는 `.repro-update/`에 복사해 띄운다(git에 안 올라감). A를 띄운 채 B를 빌드하므로 Windows 폴더 잠김 문제가 없다.
 
 ## 배포
 

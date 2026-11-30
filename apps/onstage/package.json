@@ -15,7 +15,8 @@
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
 		"gen": "wrangler types --env-file .env.example",
-		"test": "vitest run"
+		"test": "vitest run",
+		"repro:update": "node scripts/repro-update.mjs"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
