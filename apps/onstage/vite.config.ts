@@ -2,7 +2,45 @@
 import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { copyFileSync, existsSync, renameSync, writeFileSync } from 'node:fs';
+import type { Adapter } from '@sveltejs/kit';
 import { defineConfig, loadEnv } from 'vite';
+
+/**
+ * adapter-cloudflare가 만든 Worker(.svelte-kit/cloudflare/_worker.js, wrangler.jsonc의 main)를 감싸서
+ * 앱 파일(/_app/…)의 404·오류 응답에 붙는 1년 immutable 캐시를 no-store로 바꾼다
+ * (src/cloudflare/app-error-cache.js). 원래 Worker와 도우미는 정적 파일로 올라가지 않게 cloudflare-tmp에 둔다.
+ * 운영 빌드 명령(`pnpm exec vite build`)도 이 설정을 거친다.
+ */
+function withAppErrorCacheFix(base: Adapter): Adapter {
+	return {
+		...base,
+		async adapt(builder) {
+			await base.adapt(builder);
+			const worker = '.svelte-kit/cloudflare/_worker.js';
+			const tmp = '.svelte-kit/cloudflare-tmp';
+			if (!existsSync(worker))
+				throw new Error(`${worker}가 없다 — 어댑터 출력 위치가 바뀌었는지 확인`);
+			// 원래 Worker의 상대 경로(./../output/…, ./../cloudflare-tmp/…)는 cloudflare-tmp에서도 그대로 맞는다.
+			renameSync(worker, `${tmp}/sveltekit-worker.js`);
+			copyFileSync('src/cloudflare/app-error-cache.js', `${tmp}/app-error-cache.js`);
+			writeFileSync(
+				worker,
+				[
+					"import worker from '../cloudflare-tmp/sveltekit-worker.js';",
+					"import { withoutErrorCache } from '../cloudflare-tmp/app-error-cache.js';",
+					'',
+					'export default {',
+					'  async fetch(request, env, ctx) {',
+					'    return withoutErrorCache(request, await worker.fetch(request, env, ctx));',
+					'  }',
+					'};',
+					''
+				].join('\n')
+			);
+		}
+	};
+}
 
 export default defineConfig(({ mode }) => {
 	// 콘텐츠 보안 정책의 connect-src에 공개 API 주소를 넣는다(.env 또는 빌드 환경 변수).
@@ -20,7 +58,7 @@ export default defineConfig(({ mode }) => {
 					runes: ({ filename }) =>
 						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 				},
-				adapter: adapter(),
+				adapter: withAppErrorCacheFix(adapter()),
 				// 앱 파일 주소를 절대 경로(/_app/…)로 쓴다. 오프라인용 앱 껍데기(src/routes/app-shell)는 다른
 				// 주소(/events/… 등)의 응답으로 쓰이는데, 상대 경로(./_app/…)면 그 주소 기준으로 풀려 못 찾는다.
 				paths: { relative: false },

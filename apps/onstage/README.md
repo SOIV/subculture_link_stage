@@ -97,6 +97,8 @@ static/icons/                 앱 아이콘(임시 — 디자인 확정 전)
 
 Cloudflare(`adapter-cloudflare`, Workers)로 배포한다([docs/plan/10-infra-ops-security.md §10.1.2](../../docs/plan/10-infra-ops-security.md#1012-배포-구조-예시) 결정 사항). Node 전용 라이브러리 의존을 지양하고 공개 API `fetch` 위주로 유지한다. 현재 임시 도메인으로 초기 배포해 테스트 중이다.
 
+- 앱 파일 캐시: 있는 `/_app/immutable/*` 파일은 1년 immutable(어댑터의 `_headers`), 없는 파일 404·오류는 `no-store`다. `_headers`는 상태 코드로 나눌 수 없어서, `vite.config.ts`가 어댑터가 만든 Worker를 감싸 `/_app/…` 오류 응답만 바꾼다(`src/cloudflare/app-error-cache.js`, 원래 Worker는 `.svelte-kit/cloudflare-tmp/sveltekit-worker.js`). 확인: `curl -sI <주소>/_app/immutable/chunks/NOPE123.js` → 404 + `Cache-Control: no-store`.
+
 Cloudflare 대시보드의 Git 연결(Workers Builds)로 푸시할 때마다 자동 빌드·배포하며, 설정값은 다음과 같다.
 
 | 칸            | 값                                                                                                                                                                                  |

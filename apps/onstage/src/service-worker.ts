@@ -68,8 +68,18 @@ const API_PATH = API_BASE.pathname.replace(/\/$/, '');
 sw.addEventListener('install', (event) => {
 	// skipWaiting()을 부르지 않는다 — 위 설명처럼 열린 탭이 없거나 사용자가 새로 고침을 고를 때 넘겨받는다.
 	// 앱 껍데기는 받지 못해도 설치는 마친다(다음 페이지 이동 때 다시 받는다).
+	// 앱 파일은 브라우저 HTTP 캐시를 그대로 믿지 않고 서버에 한 번 확인한다(no-cache — 바뀌지 않았으면 304라
+	// 가볍다). 예전 배포가 없는 파일 404에도 1년 immutable 캐시를 붙여(src/cloudflare/app-error-cache.js) 그
+	// 404를 기억한 브라우저는 설치가 계속 실패했다. 404·오류 응답은 addAll이 거절해 저장되지 않는다.
 	event.waitUntil(
-		caches.open(ASSET_CACHE).then((cache) => Promise.all([cache.addAll(PRECACHE), storeShell()]))
+		caches
+			.open(ASSET_CACHE)
+			.then((cache) =>
+				Promise.all([
+					cache.addAll(PRECACHE.map((path) => new Request(path, { cache: 'no-cache' }))),
+					storeShell()
+				])
+			)
 	);
 });
 
