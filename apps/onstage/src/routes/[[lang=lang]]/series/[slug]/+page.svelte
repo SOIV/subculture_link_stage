@@ -198,9 +198,6 @@
 													{event.isOnline
 														? t(locale, 'card.online')
 														: (event.venue?.name ?? t(locale, 'card.venueUnknown'))}
-													{#if !event.isOnline && needsTranslationReview(event.venue?.translation, locale)}
-														<AutoTranslatedBadge {locale} />
-													{/if}
 												</span>
 											</p>
 										</div>
