@@ -25,7 +25,6 @@
 	import { accentColor } from '$lib/theme';
 	import { needsTranslationReview } from '$lib/translation';
 	import { safeExternalUrl } from '$lib/url';
-	import AutoTranslatedBadge from '$lib/components/AutoTranslatedBadge.svelte';
 	import CountryBadge from '$lib/components/CountryBadge.svelte';
 	import type { PageProps } from './$types';
 
@@ -36,12 +35,11 @@
 		const data = eventJsonLd(event, page.url.origin + localeHref(locale, `/events/${event.slug}`));
 		return data ? jsonLdScript(data) : null;
 	});
-	// 공식 표기가 없는 언어라 이 화면이 직접 옮긴 제목/설명·장소·시리즈 이름 — 번역 검수 전이라는 표시.
-	// 상단 안내문은 이 중 하나라도 해당하면 보인다. 장소 이름 옆에는 따로 배지를 붙인다.
-	let venueNeedsReview = $derived(needsTranslationReview(event.venue?.translation));
+	// 공식 표기가 없는 언어라 이 화면이 직접 옮긴 제목/설명·시리즈 이름 — 번역 검수 전이라는 표시.
+	// 상단 안내문은 둘 중 하나라도 해당하면 보인다. 장소 이름은 표시하지 않는다(2026-12-01 결정 —
+	// API의 venue.translation은 하위 호환을 위해 그대로 오지만 화면에서는 쓰지 않는다).
 	let needsReview = $derived(
 		needsTranslationReview(event.translation) ||
-			venueNeedsReview ||
 			needsTranslationReview(event.eventSeries?.translation)
 	);
 	// 시리즈 단위로 같은 색이 나오게 한다(목록 카드와 동일한 기준) — 단독 행사는 자기 slug로 대신한다.
@@ -179,12 +177,7 @@
 				<MapPin class="size-4" aria-hidden="true" />{t(locale, 'detail.venue')}
 			</h2>
 			{#if event.venue}
-				<p class="font-medium">
-					{event.venue.name}
-					{#if venueNeedsReview}
-						<AutoTranslatedBadge {locale} />
-					{/if}
-				</p>
+				<p class="font-medium">{event.venue.name}</p>
 				{#if event.venue.address}
 					<p class="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">{event.venue.address}</p>
 				{/if}

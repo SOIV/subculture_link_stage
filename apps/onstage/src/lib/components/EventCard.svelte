@@ -34,7 +34,6 @@
 	let period = $derived(eventPeriod(event));
 	// 공식 표기가 없는 언어라 이 화면이 직접 옮긴 제목 — 번역 검수 전이라는 표시.
 	let needsReview = $derived(needsTranslationReview(event.translation));
-	let venueNeedsReview = $derived(needsTranslationReview(event.venue?.translation));
 	// 시리즈 단위로 같은 색이 나오게 한다 — 단독 행사는 자기 slug로 대신한다.
 	let accent = $derived(accentColor(event.eventSeries?.slug ?? event.slug));
 	let chips = $derived(pickCardTags(event.tags, tagIndex, MAX_TAG_CHIPS));
@@ -99,12 +98,7 @@
 
 		<p class="mt-2 flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400">
 			<MapPin class="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-			<span class="min-w-0"
-				>{event.venue?.name ??
-					t(locale, 'card.venueUnknown')}{#if venueNeedsReview}<AutoTranslatedBadge
-						{locale}
-					/>{/if}</span
-			>
+			<span class="min-w-0">{event.venue?.name ?? t(locale, 'card.venueUnknown')}</span>
 		</p>
 
 		{#if chips.shown.length > 0}
