@@ -1,0 +1,17 @@
+{
+	"name": "status-core",
+	"version": "0.1.0",
+	"description": "SCLS 상태 페이지 공통 로직 — 확인 결과 판정·단계·가동률·D1 읽기쓰기 (Onstage와 체커 Worker가 같이 쓴다)",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./src/index.ts",
+			"default": "./src/index.ts"
+		},
+		"./testing": {
+			"types": "./src/testing/index.ts",
+			"default": "./src/testing/index.ts"
+		}
+	}
+}

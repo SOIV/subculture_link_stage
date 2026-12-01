@@ -23,6 +23,7 @@
 // - 캐시 저장이 실패해도(저장 공간 부족 등) 네트워크 응답은 그대로 돌려준다(src/lib/sw/cache.ts).
 import { PUBLIC_API_BASE_URL } from '$env/static/public';
 import { build, files, version } from '$service-worker';
+import { isStatusPath } from '$lib/status/constants';
 import {
 	cacheFirst,
 	markHtmlAsSaved,
@@ -176,6 +177,14 @@ sw.addEventListener('fetch', (event) => {
 	const waitUntil = (promise: Promise<unknown>) => event.waitUntil(promise);
 
 	if (url.origin === sw.location.origin) {
+		// 서비스 상태(/status, /status/admin, /api/status/…)는 저장하지 않는다 — 지난 상태를 지금 상태처럼
+		// 보여 주면 안 된다. 오프라인이면 화면 이동만 오프라인 안내로 받는다.
+		if (isStatusPath(url.pathname)) {
+			if (request.mode === 'navigate') {
+				event.respondWith(fetch(request).catch(() => offlinePage(url)));
+			}
+			return;
+		}
 		if (PRECACHE_SET.has(url.pathname)) {
 			event.respondWith(
 				openCache(caches, ASSET_CACHE).then((cache) =>

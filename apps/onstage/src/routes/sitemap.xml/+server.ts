@@ -38,6 +38,7 @@ export const GET: RequestHandler = async ({ fetch, url }) => {
 		'/',
 		'/series',
 		'/events',
+		'/status',
 		...series.items.map((item) => `/series/${encodeURIComponent(item.slug)}`),
 		...events.items.map((event) => `/events/${encodeURIComponent(event.slug)}`)
 	];

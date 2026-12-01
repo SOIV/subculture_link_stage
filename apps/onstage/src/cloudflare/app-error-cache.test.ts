@@ -37,7 +37,7 @@ describe('앱 파일 오류 응답의 캐시 헤더', () => {
 describe('Worker 감싸기 설정', () => {
 	it('vite.config.ts가 어댑터를 감싸고 그 도우미를 쓴다', () => {
 		const config = readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8');
-		expect(config).toContain('adapter: withAppErrorCacheFix(adapter())');
+		expect(config).toContain('adapter: withAppErrorCacheFix(adapter(');
 		expect(config).toContain("'src/cloudflare/app-error-cache.js'");
 		expect(config).toContain('withoutErrorCache(request, await worker.fetch(request, env, ctx))');
 	});

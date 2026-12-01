@@ -7,6 +7,7 @@
 	import { browser } from '$app/environment';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import Activity from '@lucide/svelte/icons/activity';
 	import Check from '@lucide/svelte/icons/check';
 	import Monitor from '@lucide/svelte/icons/monitor';
 	import Moon from '@lucide/svelte/icons/moon';
@@ -165,6 +166,18 @@
 					{/each}
 				</div>
 			</section>
+
+			<!-- 서비스 상태 페이지로 가는 길. 언어·화면 모드와 결은 다르지만 헤더 자리가 좁아 여기 둔다(푸터에도 있다). -->
+			<div class="mt-2 border-t border-zinc-900/[0.08] pt-2 dark:border-white/[0.08]">
+				<a
+					href={localeHref(locale, '/status')}
+					aria-current={stripLocale(page.url.pathname) === '/status' ? 'page' : undefined}
+					class="flex h-11 items-center gap-2 rounded-lg px-2 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 sm:h-9 dark:text-zinc-200 dark:hover:bg-white/5"
+				>
+					<Activity class="size-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+					{t(locale, 'menu.status')}
+				</a>
+			</div>
 		</div>
 	{/if}
 </div>

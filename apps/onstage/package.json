@@ -6,17 +6,21 @@
 	"scripts": {
 		"dev": "vite dev",
 		"build": "pnpm check:types && vite build",
-		"preview": "wrangler dev .svelte-kit/cloudflare/_worker.js --port 4173",
+		"preview": "wrangler dev .svelte-kit/cloudflare/_worker.js --port 4173 --env local",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "pnpm check:types && pnpm check:app",
-		"check:types": "wrangler types --check --env-file .env.example",
+		"check:types": "wrangler types --check --env-file .env.example --strict-vars=false",
 		"check:app": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
-		"gen": "wrangler types --env-file .env.example",
+		"gen": "wrangler types --env-file .env.example --strict-vars=false",
 		"test": "vitest run",
-		"repro:update": "node scripts/repro-update.mjs"
+		"repro:update": "node scripts/repro-update.mjs",
+		"status:migrate": "wrangler d1 migrations apply DB --local --env local",
+		"status:seed": "node scripts/status-seed.mjs",
+		"status:config": "node scripts/status-config.mjs",
+		"checker:dev": "pnpm --filter status-checker dev"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
@@ -34,6 +38,7 @@
 		"prettier": "^3.8.3",
 		"prettier-plugin-svelte": "^4.1.0",
 		"prettier-plugin-tailwindcss": "^0.8.0",
+		"status-core": "workspace:*",
 		"svelte": "^5.56.1",
 		"svelte-check": "^4.6.0",
 		"tailwindcss": "^4.3.0",

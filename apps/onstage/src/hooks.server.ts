@@ -1,9 +1,19 @@
 import type { Handle } from '@sveltejs/kit';
-import { version } from '$app/environment';
+import { dev, version } from '$app/environment';
 import { DEFAULT_LOCALE, PREFIXED_LOCALES } from '$lib/i18n';
+import { authorizeAdmin, isAdminPath } from '$lib/status/admin-guard.server';
 
 // src/app.html의 <html lang="en">을 실제 로케일로 바꾼다. 접두사 없는 경로는 기본 로케일(ko)이다.
 export const handle: Handle = async ({ event, resolve }) => {
+	// 상태 관리(/status/admin)는 Cloudflare Access 토큰을 확인한 요청만 통과시킨다(페이지·폼 동작 모두).
+	// 개발 서버(pnpm dev)에서만 건너뛴다 — $lib/status/admin-guard.server.ts.
+	const admin = isAdminPath(event.url.pathname);
+	if (admin) {
+		const result = await authorizeAdmin(event.request, { dev, env: event.platform?.env });
+		if (!result.ok) return result.response;
+		event.locals.admin = result.identity;
+	}
+
 	const firstSegment = event.url.pathname.split('/')[1];
 	const locale = PREFIXED_LOCALES.includes(firstSegment as (typeof PREFIXED_LOCALES)[number])
 		? firstSegment
@@ -27,5 +37,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	response.headers.set('X-Content-Type-Options', 'nosniff');
 	response.headers.set('X-Frame-Options', 'DENY');
 	response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+	if (admin) {
+		response.headers.set('Cache-Control', 'no-store');
+		response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+	}
 	return response;
 };

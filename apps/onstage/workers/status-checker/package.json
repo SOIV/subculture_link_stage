@@ -1,0 +1,18 @@
+{
+	"name": "status-checker",
+	"version": "0.1.0",
+	"description": "SCLS 상태 페이지 체커 Worker — 1분마다 Onstage·Backstage·API·DB 확인·기록·판정·하루 요약",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "wrangler dev --test-scheduled --persist-to ../../.wrangler/state --port 8788",
+		"deploy": "node ../../scripts/status-config.mjs check-checker && wrangler deploy",
+		"tail": "wrangler tail"
+	},
+	"dependencies": {
+		"status-core": "workspace:*"
+	},
+	"devDependencies": {
+		"wrangler": "^4.97.0"
+	}
+}

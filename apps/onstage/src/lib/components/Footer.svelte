@@ -1,7 +1,7 @@
 <script lang="ts">
 	import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
 	import { icsUrl } from '$lib/api';
-	import { t, type Locale } from '$lib/i18n';
+	import { localeHref, t, type Locale } from '$lib/i18n';
 	import SubscribeMenu from './SubscribeMenu.svelte';
 
 	let { locale }: { locale: Locale } = $props();
@@ -53,6 +53,7 @@
 				>
 					{t(locale, 'footer.sourceLink')}
 				</a>
+				<a class={linkClass} href={localeHref(locale, '/status')}>{t(locale, 'footer.status')}</a>
 			</div>
 			<div class="flex flex-wrap items-center gap-x-3 sm:justify-end">
 				<span class="text-zinc-400 dark:text-zinc-500">{t(locale, 'footer.contact')}</span>

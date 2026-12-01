@@ -47,19 +47,26 @@ src/
 │  ├─ sw/cache.ts            service worker 캐시 도우미(저장 실패해도 네트워크 응답 유지)
 │  ├─ url.ts                 외부 주소를 http(s)만 링크로 만들기
 │  ├─ filters.ts             행사 목록의 검색·필터 조건(URL 쿼리와 1:1)
-│  └─ components/            Header, SettingsMenu(언어·화면 모드), Footer, EventCard, SeriesCard,
+│  ├─ components/            Header, SettingsMenu(언어·화면 모드), Footer, EventCard, SeriesCard,
 │                            EditionPhaseBadge(회차 상태),
 │                            FilterBar(휴대폰에서는 아래에서 올라오는 시트), CountryBadge(국기),
 │                            PromotedEvents(광고 자리), UpcomingSchedules, OfflineNotice,
-│                            UpdateNotice
+│                            UpdateNotice, status/(StatusIcon·UptimeBars·IncidentCard)
+│  └─ status/                상태 페이지: 공개 데이터·요약 API 모양·Access 확인·관리 폼·본문 서식(*.server.ts는 서버 전용)
 ├─ service-worker.ts          오프라인 보기(본 페이지·API 응답 저장, 앱 껍데기) — SvelteKit이 자동 등록
 ├─ hooks.client.ts            브라우저 load 오류에 API 실패 코드를 실어 오류 화면에 넘김
 └─ routes/
    ├─ app-shell/             오프라인용 앱 껍데기(ssr = false — 직접 열면 메인으로)
-   └─ [[lang=lang]]/         메인(/), series(행사 목록 — 시리즈), series/[slug](시리즈 상세·연혁),
+   ├─ status/admin/          상태 관리(장애·공지, Access로 보호, 한국어만)
+   ├─ api/status/summary/    상태 요약 JSON(Backstage 홈용, CORS *)
+   └─ [[lang=lang]]/         status(서비스 상태), 메인(/), series(행사 목록 — 시리즈), series/[slug](시리즈 상세·연혁),
                              events(행사 일정 목록+검색+필터), events/[slug](상세), +error,
                              manifest.webmanifest(언어별 설치 정보)
 static/icons/                 앱 아이콘(임시 — 디자인 확정 전)
+migrations/                   상태 페이지 D1 스키마(*.sql)
+packages/status-core/         상태 페이지 공통 로직(판정·가동률·D1) — Onstage와 체커가 같이 쓴다
+workers/status-checker/       상태 체커 Worker(cron 1분, 따로 배포)
+scripts/status-*.mjs          상태 페이지 가짜 데이터(status:seed)·설정값 넣기(status:config)
 ```
 
 ## 휴대폰·PWA
@@ -92,6 +99,23 @@ static/icons/                 앱 아이콘(임시 — 디자인 확정 전)
 
 - 한계: AdGuard는 보통 `localhost`를 걸러내지 않아서 이 PC 모드로는 AdGuard 영향이 안 겹칠 수 있다. https 이 PC 모드는 브라우저가 믿는 인증서(예: mkcert)가 있어야 service worker가 등록된다(인증서 없이 `--https`만 주면 등록 안 됨). AdGuard까지 재현하려면 `--remote`가 가장 가깝다 — `wrangler login`이 필요하고, 운영 주소가 아닌 미리보기 버전으로만 올라간다(운영 트래픽은 그대로).
 - 빌드는 `.repro-update/`에 복사해 띄운다(git에 안 올라감). A를 띄운 채 B를 빌드하므로 Windows 폴더 잠김 문제가 없다.
+
+## 서비스 상태 페이지 (`/status`)
+
+구조·판정 규칙·요약 API 계약·**오너 할 일(D1·Access·체커 배포)**은 [docs/ops/status-page-setup.md](../../docs/ops/status-page-setup.md). 여기는 개발 메모만 둔다.
+
+- 다른 페이지와 달리 공개 API를 부르지 않고 **이 사이트의 D1(`DB`)만** 읽는다. D1 칸이 없으면(오너가 만들기 전) "준비하고 있어요"를 보여 주고 배포는 그대로 된다 — 그래서 운영 D1 칸은 `wrangler.jsonc`에 없고 `// STATUS_D1` 자리 표시만 있다(`pnpm status:config d1 <id>`가 채운다). 로컬 D1은 `env.local`에만 있고 `pnpm dev`(vite.config.ts의 `platformProxy.environment`)·`pnpm preview`가 그것을 쓴다.
+- 공통 로직은 `packages/status-core`(판정·단계·가동률·D1 읽기쓰기, 테스트용 node:sqlite D1 흉내), 체커는 `workers/status-checker`(pnpm 워크스페이스, 따로 배포). 스키마는 `migrations/`. 둘 다 `pnpm check`·`pnpm test`에 들어 있다.
+- `/status/admin`은 `hooks.server.ts`가 Cloudflare Access 토큰을 확인한다(`$lib/status/admin-guard.server.ts`). `pnpm dev`에서만 건너뛴다(dev@localhost). `pnpm preview`는 운영 빌드라 AUD가 비어 있으면 503이다. 관리 화면은 한국어로만 둔다.
+- `/status`·`/status/admin`·`/api/status/*`는 service worker가 저장하지 않는다(지난 상태를 지금처럼 보여 주지 않게).
+- 공개 데이터는 같은 Worker 안에서 15초 재사용한다. 관리 페이지에서 바꾸면 바로 비운다. 장애·공지 본문은 짧은 서식만 된다(`$lib/status/rich-text.ts` — HTML은 글자 그대로).
+
+| 하고 싶은 것                | 명령                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------- |
+| 로컬 D1에 표 만들기         | `pnpm status:migrate`                                                           |
+| 가짜 데이터                 | `pnpm status:seed normal` (`partial`·`major`·`stale`·`empty`)                   |
+| 체커를 로컬로               | `pnpm checker:dev` 뒤 `curl "http://localhost:8788/__scheduled?cron=*+*+*+*+*"` |
+| D1 id·Access AUD 넣기(오너) | `pnpm status:config d1 <id>` · `pnpm status:config aud <태그>`                  |
 
 ## 배포
 

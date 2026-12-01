@@ -58,7 +58,19 @@ export default defineConfig(({ mode }) => {
 					runes: ({ filename }) =>
 						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 				},
-				adapter: withAppErrorCacheFix(adapter()),
+				// 개발 서버(pnpm dev)의 platform.env는 wrangler.jsonc의 env.local을 쓴다 — 상태 페이지 로컬 D1(DB)이
+				// 거기에만 있다(운영 D1 칸은 오너가 만든 뒤 넣는다 — wrangler.jsonc 주석).
+				adapter: withAppErrorCacheFix(adapter({ platformProxy: { environment: 'local' } })),
+				// 상태 페이지 공통 로직(packages/status-core)과 체커 Worker(workers/status-checker)도 같이 타입 검사한다.
+				typescript: {
+					config(config) {
+						config.include = [
+							...(config.include ?? []),
+							'../packages/*/src/**/*.ts',
+							'../workers/*/src/**/*.ts'
+						];
+					}
+				},
 				// 앱 파일 주소를 절대 경로(/_app/…)로 쓴다. 오프라인용 앱 껍데기(src/routes/app-shell)는 다른
 				// 주소(/events/… 등)의 응답으로 쓰이는데, 상대 경로(./_app/…)면 그 주소 기준으로 풀려 못 찾는다.
 				paths: { relative: false },
@@ -85,7 +97,7 @@ export default defineConfig(({ mode }) => {
 			})
 		],
 		test: {
-			include: ['src/**/*.test.ts'],
+			include: ['src/**/*.test.ts', 'packages/*/src/**/*.test.ts', 'workers/*/src/**/*.test.ts'],
 			environment: 'node',
 			// 날짜 계산이 실행 환경 시간대에 기대지 않는지 보려고 서버(Cloudflare Workers)와 같은 UTC로 돌린다.
 			env: { TZ: 'UTC' }

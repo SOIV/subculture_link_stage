@@ -9,5 +9,36 @@
 		"directory": ".svelte-kit/cloudflare"
 	},
 	"workers_dev": true,
-	"preview_urls": true
+	"preview_urls": true,
+	// 상태 페이지(/status) D1 — 운영 칸은 오너가 D1을 만든 뒤 `pnpm status:config d1 <database_id>`가
+	// 아래 STATUS_D1 줄 자리에 넣는다(SCLS docs/ops/status-page-setup.md).
+	// 그 전에는 칸이 없어서 배포는 그대로 되고 /status는 "준비 중"을 보여 준다. 0000… 같은 자리 id를 넣어 두면
+	// Cloudflare가 없는 D1이라며 배포를 거절하고, id를 비우면 wrangler가 배포 때 D1을 새로 만들어 버린다.
+	// STATUS_D1
+	"vars": {
+		// /status/admin 보호 — Cloudflare Access 팀 도메인과 애플리케이션 AUD 태그. 비밀 값이 아니다
+		// (토큰 서명은 Access 공개키로 확인). AUD가 비어 있으면 관리 페이지는 503(열리지 않음).
+		// AUD는 `pnpm status:config aud <태그>`로 넣는다. 아래 env.local에도 같은 값을 둔다.
+		"ACCESS_TEAM_DOMAIN": "psquare-division.cloudflareaccess.com",
+		"ACCESS_AUD": ""
+	},
+	"env": {
+		// 로컬 개발 전용(pnpm dev·preview·status:migrate·status:seed) — 배포하지 않는다.
+		// 로컬 D1은 .wrangler/state에 생기고 체커의 로컬 실행(workers/status-checker)과 같이 쓴다.
+		"local": {
+			"d1_databases": [
+				{
+					"binding": "DB",
+					"database_name": "scls-status",
+					"database_id": "scls-status-local",
+					"preview_database_id": "scls-status-local",
+					"migrations_dir": "migrations"
+				}
+			],
+			"vars": {
+				"ACCESS_TEAM_DOMAIN": "psquare-division.cloudflareaccess.com",
+				"ACCESS_AUD": ""
+			}
+		}
+	}
 }

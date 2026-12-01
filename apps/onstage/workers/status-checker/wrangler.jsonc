@@ -1,0 +1,39 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "scls-status-checker",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-09-27",
+	// 바깥에서 부를 주소가 필요 없다(cron만 돈다)
+	"workers_dev": false,
+	"preview_urls": false,
+	"triggers": {
+		"crons": ["* * * * *"]
+	},
+	// Onstage와 같은 D1(scls-status). database_id는 오너가 D1을 만든 뒤 `pnpm status:config d1 <id>`가
+	// Onstage wrangler.jsonc와 함께 채운다(SCLS docs/ops/status-page-setup.md).
+	// 0000… 자리값이 남아 있으면 `pnpm run deploy`가 배포 전에 멈춘다(scripts/status-config.mjs check-checker).
+	// 로컬(pnpm dev)은 preview_database_id로 Onstage 로컬 D1과 같은 것을 쓴다. 마이그레이션은 Onstage 쪽에서만 적용한다.
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "scls-status",
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"preview_database_id": "scls-status-local",
+			"migrations_dir": "../../migrations"
+		}
+	],
+	"vars": {
+		"ONSTAGE_URL": "https://scls-onstage.soiv-studio.xyz/",
+		"BACKSTAGE_URL": "https://scls-backstage.soiv-studio.xyz/",
+		"API_HEALTH_URL": "https://scls-api.fly.dev/v1/health",
+		// API 워커가 정한 DB 확인 주소 — 200 {"success":true,"data":{"status":"ok","latencyMs":n}}, 장애 503
+		"DB_HEALTH_URL": "https://scls-api.fly.dev/v1/health/db",
+		// 알림에 넣을 링크
+		"STATUS_PAGE_URL": "https://scls-onstage.soiv-studio.xyz/status"
+	},
+	// 선택: DISCORD_WEBHOOK_URL (wrangler secret put DISCORD_WEBHOOK_URL). 없으면 알림만 건너뛴다.
+	// `secrets` 칸은 두지 않는다 — required에 넣으면 secret을 넣기 전 배포가 실패한다.
+	"observability": {
+		"enabled": true
+	}
+}

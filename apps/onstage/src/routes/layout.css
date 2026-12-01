@@ -38,3 +38,30 @@ html:lang(ko) {
 	word-break: keep-all;
 	overflow-wrap: break-word;
 }
+
+/* 상태 페이지 장애·공지 본문($lib/status/rich-text.ts가 만든 p·ul·a·strong·code). */
+.status-prose > * + * {
+	margin-top: 0.5rem;
+}
+.status-prose ul {
+	list-style: disc;
+	padding-left: 1.25rem;
+}
+.status-prose a {
+	color: var(--color-violet-700);
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	overflow-wrap: anywhere;
+}
+[data-theme='dark'] .status-prose a {
+	color: var(--color-violet-300);
+}
+.status-prose strong {
+	font-weight: 600;
+}
+.status-prose code {
+	border-radius: 0.25rem;
+	background: color-mix(in oklab, currentColor 8%, transparent);
+	padding: 0.05rem 0.3rem;
+	font-size: 0.875em;
+}
