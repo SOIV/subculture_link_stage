@@ -178,8 +178,32 @@ export type Venue = {
 	officialUrl: string | null;
 };
 
-export type Tag = { id: string; slug: string; name: string; parentTagId: string | null };
+export type Tag = {
+	id: string;
+	slug: string;
+	name: string;
+	parentTagId: string | null;
+	/** 같은 그룹 안의 표시 순서(작을수록 앞). 이 칸이 없던 옛 응답에는 없다. */
+	sortOrder?: number;
+};
 export type TagGroup = { id: string; slug: string; name: string; tags: Tag[] };
+
+/**
+ * 그룹마다 태그를 API의 표시 순서(sortOrder)대로 놓는다(설계 순서: 공연 → 전시 → 팝업스토어 → 온라인 방송,
+ * docs/plan/04-database-design.md §4.4). 순서가 없는 태그(옛 응답)는 받은 순서를 지킨 채 순서가 있는 태그
+ * 뒤에 둔다 — 모두 없으면 받은 순서 그대로다. 그룹 순서는 API가 이미 정해서 준다.
+ */
+export function orderTagGroups(groups: TagGroup[]): TagGroup[] {
+	const key = (tag: Tag) =>
+		typeof tag.sortOrder === 'number' && Number.isFinite(tag.sortOrder)
+			? tag.sortOrder
+			: Number.POSITIVE_INFINITY;
+	return groups.map((group) => ({
+		...group,
+		// Array.prototype.sort는 안정 정렬이라 같은 순서 값끼리는 받은 순서가 유지된다.
+		tags: [...group.tags].sort((a, b) => (key(a) === key(b) ? 0 : key(a) < key(b) ? -1 : 1))
+	}));
+}
 
 function buildUrl(path: string, params: Record<string, string | undefined> = {}) {
 	const url = new URL(PUBLIC_API_BASE_URL.replace(/\/$/, '') + path);
@@ -378,7 +402,10 @@ export async function listVenues(fetchFn: typeof fetch, locale: Locale, country?
 
 export async function listTagGroups(fetchFn: typeof fetch, locale: Locale) {
 	const url = buildUrl('/tags', { locale });
-	return sharedRequest(url.href, () => request(url, fetchFn, isList<TagGroup>));
+	return sharedRequest(url.href, async () => {
+		const list = await request(url, fetchFn, isList<TagGroup>);
+		return { ...list, items: orderTagGroups(list.items) };
+	});
 }
 
 /** /v1/calendars/*.ics URL을 만든다. kind는 'all' | 'online' | 2글자 국가 코드 | 'custom'. */

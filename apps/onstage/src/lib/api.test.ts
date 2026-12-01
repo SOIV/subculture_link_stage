@@ -8,6 +8,8 @@ const {
 	listEventSeries,
 	listEventSeriesEvents,
 	listEvents,
+	listTagGroups,
+	orderTagGroups,
 	orFallback,
 	ScLsApiError
 } = await import('./api');
@@ -182,5 +184,52 @@ describe('orFallback', () => {
 	it('부가 데이터가 실패하면 기본값을 쓴다', async () => {
 		vi.spyOn(console, 'warn').mockImplementation(() => {});
 		expect(await orFallback(Promise.reject(new Error('x')), 'fallback')).toBe('fallback');
+	});
+});
+
+describe('태그 표시 순서(sortOrder)', () => {
+	const tag = (slug: string, sortOrder?: number) => ({
+		id: slug,
+		slug,
+		name: slug,
+		parentTagId: null,
+		...(sortOrder === undefined ? {} : { sortOrder })
+	});
+	const slugs = (groups: { tags: { slug: string }[] }[]) =>
+		groups.map((group) => group.tags.map((item) => item.slug));
+
+	it('sortOrder가 있으면 그 순서로 놓는다(공연 → 전시 → 팝업스토어 → 온라인 방송)', async () => {
+		const tags = [
+			tag('performance', 1),
+			tag('online-broadcast', 4),
+			tag('exhibition', 2),
+			tag('popup-store', 3)
+		];
+		const groups = await listTagGroups(
+			fetchReturning(
+				jsonResponse({
+					success: true,
+					data: { count: 1, items: [{ id: 'g', slug: 'event-format-a', name: 'x', tags }] }
+				})
+			),
+			'ko'
+		);
+		expect(slugs(groups.items)).toEqual([
+			['performance', 'exhibition', 'popup-store', 'online-broadcast']
+		]);
+	});
+
+	it('sortOrder가 없는 옛 응답은 받은 순서 그대로 둔다', () => {
+		const tags = [tag('performance'), tag('online-broadcast'), tag('exhibition')];
+		expect(slugs(orderTagGroups([{ id: 'g', slug: 'g', name: 'g', tags }]))).toEqual([
+			['performance', 'online-broadcast', 'exhibition']
+		]);
+	});
+
+	it('일부만 있으면 순서 있는 태그를 앞에, 없는 태그는 받은 순서로 뒤에 둔다', () => {
+		const tags = [tag('c'), tag('b', 2), tag('d'), tag('a', 1)];
+		expect(slugs(orderTagGroups([{ id: 'g', slug: 'g', name: 'g', tags }]))).toEqual([
+			['a', 'b', 'c', 'd']
+		]);
 	});
 });
