@@ -10,3 +10,7 @@
 - 데이터 채우기 3차 — [fill-3-2026-11-report.md](2026-11/fill-3-2026-11-report.md), 진행 메모 [fill-3-progress.md](2026-11/fill-3-progress.md)
 - 3차 후속: 시리즈 창설 연도 6칸 — [fill-3-founded-years-2026-11-report.md](2026-11/fill-3-founded-years-2026-11-report.md)
 - 이름 번역 출처 감사 — [translation-source-audit-2026-11.md](2026-11/translation-source-audit-2026-11.md)
+
+## 2026-12
+
+- 행사 이름 재확인·정리(보류 3건 재확인, 63행·114칸 적용) — [event-name-recheck-2026-12-report.md](2026-12/event-name-recheck-2026-12-report.md)
