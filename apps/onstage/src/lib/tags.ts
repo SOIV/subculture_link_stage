@@ -103,3 +103,60 @@ export function topTagsWithEvents(group: TagGroup, index: TagIndex, events: Even
 		.filter((tag) => !tag.parentTagId || !ids.has(tag.parentTagId))
 		.filter((tag) => [...withDescendants(index, tag.slug)].some((slug) => used.has(slug)));
 }
+
+/** 행사 형식 태그 그룹의 slug. 이 그룹은 목록 화면 위 칩 줄로 고르고, 거르기도 화면에서 한다. */
+export const EVENT_FORMAT_GROUP = 'event-format';
+
+/** 행사에 그 태그(또는 그 하위 태그)가 붙어 있는지. 한 행사에 여러 형식이 붙어 있으면 어느 쪽으로도 맞는다. */
+export function hasTag(eventTags: string[], index: TagIndex, slug: string): boolean {
+	const wanted = withDescendants(index, slug);
+	return eventTags.some((tag) => wanted.has(tag));
+}
+
+export type FormatChip = { slug: string; name: string; count: number };
+
+export type FormatChips = {
+	/** 그룹의 최상위 태그(공연·전시·팝업스토어·온라인 방송). API가 준 순서. */
+	top: FormatChip[];
+	/** 지금 고른 태그가 속한 최상위 태그. 아무것도 안 골랐으면 null. */
+	activeTop: string | null;
+	/** activeTop의 하위 태그(단독 라이브 등). 하위 태그가 없으면 빈 배열. */
+	children: FormatChip[];
+};
+
+/**
+ * 행사 형식 칩 줄에 쓸 태그와 행사 수. count는 events 중 그 태그(하위 포함)가 붙은 행사 수다 — 0인 칩은
+ * 화면에서 흐리게 하고 누를 수 없게 한다.
+ */
+export function formatChips(
+	group: TagGroup,
+	index: TagIndex,
+	events: EventSummary[],
+	selected: string
+): FormatChips {
+	const chip = (tag: Tag): FormatChip => ({
+		slug: tag.slug,
+		name: tag.name,
+		count: events.filter((event) => hasTag(event.tags, index, tag.slug)).length
+	});
+	const ids = new Set(group.tags.map((tag) => tag.id));
+	const isTop = (tag: Tag) => !tag.parentTagId || !ids.has(tag.parentTagId);
+
+	let activeTop: string | null = null;
+	for (
+		let slug: string | null = selected || null;
+		slug;
+		slug = index.get(slug)?.parentSlug ?? null
+	) {
+		if (!index.has(slug)) break;
+		activeTop = slug;
+	}
+	const top = group.tags.filter(isTop);
+	if (activeTop && !top.some((tag) => tag.slug === activeTop)) activeTop = null;
+	const topId = top.find((tag) => tag.slug === activeTop)?.id;
+	return {
+		top: top.map(chip),
+		activeTop,
+		children: topId ? group.tags.filter((tag) => tag.parentTagId === topId).map(chip) : []
+	};
+}

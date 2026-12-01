@@ -1,5 +1,6 @@
 import { emptyList, listEvents, listTagGroups, orFallback, ScLsApiError } from '$lib/api';
 import type { ListFilters } from '$lib/filters';
+import { EVENT_FORMAT_GROUP } from '$lib/tags';
 import { t } from '$lib/i18n';
 import type { PageSeo } from '$lib/seo';
 import type { PageLoad } from './$types';
@@ -62,8 +63,14 @@ export const load: PageLoad = async ({ fetch, parent, url }) => {
 		country: filters.country || undefined,
 		from: filters.from || undefined,
 		to: filters.to || undefined,
-		// 서로 다른 그룹에서 고른 태그는 API가 "모두 만족"으로 처리한다.
-		tags: Object.values(groups).join(',') || undefined
+		// 서로 다른 그룹에서 고른 태그는 API가 "모두 만족"으로 처리한다. 행사 형식은 API에 보내지 않고
+		// 화면에서 거른다(+page.svelte) — 형식 칩마다 행사 수를 보여주려면 형식으로 거르기 전 목록이 필요하고,
+		// 형식만 바꿀 때 API 주소가 그대로라 오프라인 저장본으로도 형식을 바꿔 볼 수 있다.
+		tags:
+			Object.entries(groups)
+				.filter(([group]) => group !== EVENT_FORMAT_GROUP)
+				.map(([, tag]) => tag)
+				.join(',') || undefined
 	}).catch((error: unknown) => {
 		if (error instanceof ScLsApiError && error.isClientInput) {
 			invalidQuery = true;

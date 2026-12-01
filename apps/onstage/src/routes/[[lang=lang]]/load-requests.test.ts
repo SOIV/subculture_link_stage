@@ -112,3 +112,38 @@ describe('시리즈 상세 load', () => {
 		expect(calls).not.toContain('/v1/event-series');
 	});
 });
+
+describe('행사 일정 목록 load의 행사 형식 조건', () => {
+	const groups = [
+		{
+			id: 'g1',
+			slug: 'event-format',
+			name: '행사 형식',
+			tags: [{ id: 'p', slug: 'performance', name: '공연', parentTagId: null }]
+		},
+		{
+			id: 'g2',
+			slug: 'ticketing',
+			name: '티켓 방식',
+			tags: [{ id: 't', slug: 'paid', name: '유료', parentTagId: null }]
+		}
+	];
+
+	it('행사 형식은 API에 보내지 않고 조건에만 남긴다(화면에서 거른다)', async () => {
+		const urls: URL[] = [];
+		const fetchFn = (async (input: URL) => {
+			urls.push(input);
+			const data = input.pathname === '/v1/tags' ? groups : [];
+			return new Response(
+				JSON.stringify({ success: true, data: { count: data.length, items: data } }),
+				{ status: 200, headers: { 'content-type': 'application/json' } }
+			);
+		}) as unknown as typeof fetch;
+		const data = (await loadEvents(
+			event(fetchFn, {}, '/events?event-format=performance&ticketing=paid')
+		)) as { filters: { groups: Record<string, string> } };
+		const eventsUrl = urls.find((url) => url.pathname === '/v1/events');
+		expect(eventsUrl?.searchParams.get('tags')).toBe('paid');
+		expect(data.filters.groups).toEqual({ 'event-format': 'performance', ticketing: 'paid' });
+	});
+});

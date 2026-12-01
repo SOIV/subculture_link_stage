@@ -2,11 +2,13 @@
 	import { page } from '$app/state';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import EventCard from '$lib/components/EventCard.svelte';
+	import EventFormatFilter from '$lib/components/EventFormatFilter.svelte';
 	import FilterBar from '$lib/components/FilterBar.svelte';
 	import { t, tv } from '$lib/i18n';
 	import { now } from '$lib/clock.svelte';
+	import { tagGroupLabel } from '$lib/format';
 	import { hasEnded } from '$lib/schedule';
-	import { buildTagIndex } from '$lib/tags';
+	import { buildTagIndex, EVENT_FORMAT_GROUP, formatChips, hasTag } from '$lib/tags';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -19,11 +21,30 @@
 		const at = now();
 		return data.events.items.filter((event) => hasEnded(event, at));
 	});
-	let items = $derived(
+	let shown = $derived(
 		data.filters.showEnded
 			? data.events.items
 			: data.events.items.filter((event) => !ended.includes(event))
 	);
+
+	// 행사 형식(공연·전시 등)은 API가 아니라 여기서 거른다(+page.ts 참고). 칩의 행사 수는 형식을 뺀 나머지
+	// 조건(검색·국가·기간·끝난 행사 숨김 등)을 적용한 목록에서 센다.
+	let formatGroup = $derived(
+		data.tagGroups.items.find((group) => group.slug === EVENT_FORMAT_GROUP)
+	);
+	let format = $derived(data.filters.groups[EVENT_FORMAT_GROUP] ?? '');
+	let chips = $derived(formatGroup ? formatChips(formatGroup, tagIndex, shown, format) : null);
+	let items = $derived(
+		format ? shown.filter((event) => hasTag(event.tags, tagIndex, format)) : shown
+	);
+
+	function formatHref(slug: string | null) {
+		const params = new SvelteURLSearchParams(page.url.search);
+		if (slug) params.set(EVENT_FORMAT_GROUP, slug);
+		else params.delete(EVENT_FORMAT_GROUP);
+		const query = params.toString();
+		return page.url.pathname + (query ? `?${query}` : '');
+	}
 
 	let countText = $derived(
 		(data.filters.q ? `${tv(locale, 'list.searchResults', { q: data.filters.q })} · ` : '') +
@@ -57,6 +78,17 @@
 		count={items.length}
 		invalidFields={data.invalidFields}
 	/>
+
+	{#if formatGroup && chips}
+		<EventFormatFilter
+			{locale}
+			label={tagGroupLabel(locale, formatGroup.slug, formatGroup.name)}
+			{chips}
+			selected={format}
+			total={shown.length}
+			hrefFor={formatHref}
+		/>
+	{/if}
 
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<p class="text-sm text-zinc-500 tabular-nums dark:text-zinc-400" aria-live="polite">

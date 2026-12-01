@@ -64,6 +64,8 @@ const ko = {
 	'filter.open': '필터',
 	'filter.close': '필터 닫기',
 	'filter.showResults': '{n}개 행사 보기',
+	'format.allOf': '{name} 전체',
+	'format.empty': '{name} (행사 없음)',
 
 	'subscribe.title': '캘린더 구독',
 	'subscribe.google': 'Google Calendar에 추가',
@@ -257,6 +259,8 @@ const ja: Record<keyof typeof ko, string> = {
 	'filter.open': '絞り込み',
 	'filter.close': '絞り込みを閉じる',
 	'filter.showResults': '{n}件のイベントを表示',
+	'format.allOf': '{name}すべて',
+	'format.empty': '{name}（イベントなし）',
 
 	'subscribe.title': 'カレンダー購読',
 	'subscribe.google': 'Googleカレンダーに追加',
@@ -455,6 +459,8 @@ const en: Record<keyof typeof ko, string> = {
 	'filter.open': 'Filters',
 	'filter.close': 'Close filters',
 	'filter.showResults': 'Show {n} events',
+	'format.allOf': 'All {name}',
+	'format.empty': '{name} (no events)',
 
 	'subscribe.title': 'Subscribe',
 	'subscribe.google': 'Add to Google Calendar',

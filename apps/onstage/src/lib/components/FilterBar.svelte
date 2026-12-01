@@ -8,7 +8,7 @@
 	import { formQuery, hasActiveFilters, type ListFilters } from '$lib/filters';
 	import { tagGroupLabel } from '$lib/format';
 	import { localeHref, t, tv, type Locale } from '$lib/i18n';
-	import { tagOptions } from '$lib/tags';
+	import { EVENT_FORMAT_GROUP, tagOptions } from '$lib/tags';
 
 	let {
 		locale,
@@ -30,9 +30,16 @@
 
 	let active = $derived(hasActiveFilters(filters));
 	// 검색어를 뺀 조건 수(필터 버튼의 숫자 표시).
+	// 행사 형식은 목록 위 칩 줄(EventFormatFilter)에서 고르므로 이 폼의 드롭다운·숫자에서 뺀다.
+	let sheetGroups = $derived(tagGroups.filter((group) => group.slug !== EVENT_FORMAT_GROUP));
+	let format = $derived(filters.groups[EVENT_FORMAT_GROUP] ?? '');
 	let conditionCount = $derived(
-		[filters.country, filters.from, filters.to, ...Object.values(filters.groups)].filter(Boolean)
-			.length
+		[
+			filters.country,
+			filters.from,
+			filters.to,
+			...sheetGroups.map((group) => filters.groups[group.slug])
+		].filter(Boolean).length
 	);
 
 	// 좁은 화면(sm 미만)에서는 조건 6칸이 목록을 한참 밀어내므로, 검색 줄만 남기고 조건은 "필터" 버튼을
@@ -163,7 +170,7 @@
 	</noscript>
 </svelte:head>
 
-<!-- 넓은 화면에서는 검색 한 줄 + 조건 6칸 한 줄로 끝난다(국가·태그 그룹·기간). -->
+<!-- 넓은 화면에서는 검색 한 줄 + 조건 5칸 한 줄로 끝난다(국가·참가 방식·티켓 방식·기간). -->
 <form
 	method="GET"
 	action={localeHref(locale, '/events')}
@@ -173,6 +180,10 @@
 	<!-- 조건을 바꿔도 "끝난 행사 보기" 선택은 그대로 둔다(목록 오른쪽 위 스위치). -->
 	{#if filters.showEnded}
 		<input type="hidden" name="ended" value="1" />
+	{/if}
+	<!-- 칩 줄에서 고른 행사 형식도 그대로 둔다. -->
+	{#if format}
+		<input type="hidden" name={EVENT_FORMAT_GROUP} value={format} />
 	{/if}
 	<div class="flex gap-2">
 		<label class="relative min-w-0 flex-1">
@@ -276,7 +287,7 @@
 				</button>
 			</div>
 		</div>
-		<div class="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+		<div class="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
 			<label class={labelClass}>
 				{t(locale, 'filter.country')}
 				<select
@@ -291,9 +302,9 @@
 				</select>
 			</label>
 
-			<!-- 태그 그룹(행사 형식/참가 방식/티켓 방식)마다 드롭다운 하나씩, 각각 하나만 고른다.
+			<!-- 태그 그룹(참가 방식/티켓 방식)마다 드롭다운 하나씩, 각각 하나만 고른다.
 			서로 다른 그룹에서 고른 조건은 모두 만족하는 행사만 나온다. -->
-			{#each tagGroups as group (group.id)}
+			{#each sheetGroups as group (group.id)}
 				<label class={labelClass}>
 					{tagGroupLabel(locale, group.slug, group.name)}
 					<select
