@@ -17,7 +17,7 @@
 		{
 			"binding": "DB",
 			"database_name": "scls-status",
-			"database_id": "00000000-0000-0000-0000-000000000000",
+			"database_id": "12998e90-ef11-41ca-b10e-196e8aebf4ba",
 			"preview_database_id": "scls-status-local",
 			"migrations_dir": "../../migrations"
 		}
