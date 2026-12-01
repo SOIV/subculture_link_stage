@@ -274,11 +274,15 @@ function parseComponents(json: string): ComponentKey[] {
 /** 장애 목록 + 진행 글 (진행 글은 오래된 것부터) */
 export async function loadIncidents(
 	db: D1Database,
-	where: { publishedOnly: boolean; since?: number; limit?: number }
+	where: { publishedOnly: boolean; since?: number; limit?: number; id?: number }
 ): Promise<Incident[]> {
 	const conditions: string[] = [];
 	const binds: (string | number)[] = [];
 	if (where.publishedOnly) conditions.push('published = 1');
+	if (where.id !== undefined) {
+		conditions.push('id = ?');
+		binds.push(where.id);
+	}
 	if (where.since !== undefined) {
 		// 기간 안에 시작했거나 아직 안 끝난 것
 		conditions.push('(started_at >= ? OR resolved_at IS NULL)');
@@ -486,6 +490,33 @@ export async function loadActiveNotices(db: D1Database, now: number): Promise<No
 		.bind(now)
 		.all<NoticeRow>();
 	return results.map(toNotice);
+}
+
+/** 장애 한 건 (초안 포함). 없으면 null */
+export async function loadIncident(db: D1Database, id: number): Promise<Incident | null> {
+	const [incident] = await loadIncidents(db, { publishedOnly: false, id, limit: 1 });
+	return incident ?? null;
+}
+
+/** 공지 한 건. 없으면 null */
+export async function loadNotice(db: D1Database, id: number): Promise<Notice | null> {
+	const row = await db.prepare('SELECT * FROM notices WHERE id = ?').bind(id).first<NoticeRow>();
+	return row ? toNotice(row) : null;
+}
+
+/** 공지 고치기 (종류·제목·본문·표시 기간) */
+export async function updateNotice(
+	db: D1Database,
+	id: number,
+	input: Omit<Notice, 'id' | 'createdAt'>
+): Promise<boolean> {
+	const r = await db
+		.prepare(
+			'UPDATE notices SET kind = ?, title = ?, body = ?, starts_at = ?, ends_at = ? WHERE id = ?'
+		)
+		.bind(input.kind, input.title, input.body, input.startsAt, input.endsAt, id)
+		.run();
+	return (r.meta.changes ?? 0) > 0;
 }
 
 export async function loadAllNotices(db: D1Database, limit = 50): Promise<Notice[]> {

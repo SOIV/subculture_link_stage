@@ -59,6 +59,7 @@ src/
    ├─ app-shell/             오프라인용 앱 껍데기(ssr = false — 직접 열면 메인으로)
    ├─ status/admin/          상태 관리(장애·공지, Access로 보호, 한국어만)
    ├─ api/status/summary/    상태 요약 JSON(Backstage 홈용, CORS *)
+   ├─ api/status/manage/     서버 간 상태 관리 API(SCLS API만 부름, 비밀키)
    └─ [[lang=lang]]/         status(서비스 상태), 메인(/), series(행사 목록 — 시리즈), series/[slug](시리즈 상세·연혁),
                              events(행사 일정 목록+검색+필터), events/[slug](상세), +error,
                              manifest.webmanifest(언어별 설치 정보)
@@ -107,6 +108,7 @@ scripts/status-*.mjs          상태 페이지 가짜 데이터(status:seed)·�
 - 다른 페이지와 달리 공개 API를 부르지 않고 **이 사이트의 D1(`DB`)만** 읽는다. D1 칸이 없으면(오너가 만들기 전) "준비하고 있어요"를 보여 주고 배포는 그대로 된다 — 그래서 운영 D1 칸은 `wrangler.jsonc`에 없고 `// STATUS_D1` 자리 표시만 있다(`pnpm status:config d1 <id>`가 채운다). 로컬 D1은 `env.local`에만 있고 `pnpm dev`(vite.config.ts의 `platformProxy.environment`)·`pnpm preview`가 그것을 쓴다.
 - 공통 로직은 `packages/status-core`(판정·단계·가동률·D1 읽기쓰기, 테스트용 node:sqlite D1 흉내), 체커는 `workers/status-checker`(pnpm 워크스페이스, 따로 배포). 스키마는 `migrations/`. 둘 다 `pnpm check`·`pnpm test`에 들어 있다.
 - `/status/admin`은 `hooks.server.ts`가 Cloudflare Access 토큰을 확인한다(`$lib/status/admin-guard.server.ts`). `pnpm dev`에서만 건너뛴다(dev@localhost). `pnpm preview`는 운영 빌드라 AUD가 비어 있으면 503이다. 관리 화면은 한국어로만 둔다.
+- 평소 장애·공지 관리는 Backstage → SCLS API → 서버 간 관리 API `/api/status/manage/*`(`$lib/status/manage.server.ts`, `STATUS_ADMIN_SECRET` Bearer, CORS 없음)로 한다. `/status/admin`은 비상용이다. 둘은 같은 입력 검사(`$lib/status/admin-forms.ts` — 폼·JSON 공통)와 같은 D1 함수를 쓴다. 비밀키 타입은 `.env.example`의 키로 만든다(값은 비워 둠, 로컬 시험은 `.env`에).
 - `/status`·`/status/admin`·`/api/status/*`는 service worker가 저장하지 않는다(지난 상태를 지금처럼 보여 주지 않게).
 - 공개 데이터는 같은 Worker 안에서 15초 재사용한다. 관리 페이지에서 바꾸면 바로 비운다. 장애·공지 본문은 짧은 서식만 된다(`$lib/status/rich-text.ts` — HTML은 글자 그대로).
 

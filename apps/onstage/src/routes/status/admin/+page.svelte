@@ -49,7 +49,7 @@
 </script>
 
 <svelte:head>
-	<title>상태 관리 · SCLS Onstage</title>
+	<title>상태 관리(비상용) · SCLS Onstage</title>
 	<meta name="robots" content="noindex, nofollow" />
 </svelte:head>
 
@@ -58,7 +58,9 @@
 		class="border-b border-zinc-900/[0.08] bg-white dark:border-white/[0.08] dark:bg-zinc-900"
 	>
 		<div class="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
-			<p class="font-display font-semibold">상태 관리</p>
+			<p class="font-display font-semibold">
+				상태 관리 <span class="text-sm font-normal text-zinc-500 dark:text-zinc-400">비상용</span>
+			</p>
 			<div class="flex items-center gap-4 text-sm">
 				{#if data.admin?.email}
 					<span class="text-zinc-500 max-sm:hidden dark:text-zinc-400">{data.admin.email}</span>
@@ -71,6 +73,11 @@
 	</header>
 
 	<main class="mx-auto max-w-5xl space-y-10 px-4 py-8 sm:px-6 sm:py-10">
+		<!-- 평소 관리는 Backstage '서비스 상태 관리'(SCLS API → /api/status/manage)에서 한다. 같은 D1을 쓴다. -->
+		<p class="text-sm text-zinc-600 dark:text-zinc-400">
+			평소에는 Backstage의 '서비스 상태 관리'에서 관리해요. 이 페이지는 API나 Backstage가 멈췄을 때
+			쓰는 비상용이에요(같은 기록을 바꿔요).
+		</p>
 		{#if form?.errors}
 			<div
 				role="alert"

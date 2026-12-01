@@ -4,12 +4,15 @@
 
 오너 결정(2026-12-02): SCLS 서버 상태를 **Onstage 공개 상태 페이지**(`/status`, ko·en·ja)로 보여 준다. 봇 사이트(HYolss) `/status`와 같은 방식이고 DB 확인도 넣는다. Backstage 홈은 요약 API로 같은 내용을 짧게 보여 준다.
 
+오너 결정(2026-12-02, 추가): 장애·공지 관리는 **평소엔 Backstage**(운영 → 서비스 상태)에서 한다. 저장은 그대로 Onstage D1이다. 브라우저에 비밀키를 두지 않으려고 Backstage → SCLS API(스태프 로그인·권한) → Onstage 서버 간 관리 API(`STATUS_ADMIN_SECRET`) → D1 순서로 거친다. **Onstage `/status/admin`(Cloudflare Access)은 API·Backstage가 멈췄을 때 쓰는 비상용**으로 남긴다.
+
 ## 구조
 
 ```txt
  [체커 Worker scls-status-checker (cron 1분)] ── Onstage·Backstage·API·DB 확인, 판정, 기록 ──▶ [D1 scls-status]
  [Onstage /status · /api/status/summary] ◀── D1만 읽는다 (API가 멈춰도 뜬다) ──────────────────────┘
- [Onstage /status/admin] ── Cloudflare Access + 서버에서 토큰 확인 ── 장애·공지 쓰기 ──────────────▶ [D1]
+ [Backstage 운영→서비스 상태] ─▶ [SCLS API 관리자 엔드포인트] ─ Bearer STATUS_ADMIN_SECRET ─▶ [Onstage /api/status/manage] ─▶ [D1]  (평소)
+ [Onstage /status/admin] ── Cloudflare Access + 서버에서 토큰 확인 ── 장애·공지 쓰기 ──────────────▶ [D1]  (비상용)
 ```
 
 | 구성 요소 | 확인 주소                                 | 정상                                      | 장애                         | 판정 보류(가동률에 안 셈)      |
@@ -21,10 +24,10 @@
 
 - DB 확인 주소·응답 모양은 API 쪽이 정했다(2026-12-02): 정상 200 `{"success":true,"data":{"status":"ok","latencyMs":n}}`, 장애 503 `{"success":false,"data":{"status":"down","latencyMs":n}}`, 서버 쪽 DB 타임아웃 2초 → 체커는 5초 기다린다.
 - 전체 단계: API나 DB가 장애면 "서비스 장애"(Onstage·Backstage 모두 API를 거치므로), 그 밖의 구성 요소 장애는 "일부 장애", 느림만 있으면 "일부 서비스가 느려요". 진행 중(공개) 장애가 더 나쁘면 그쪽을 따른다.
-- 같은 판정이 2번 연속이면 상태를 확정한다. 장애로 바뀌면 "조사 중" 장애 **초안**(공개 안 함)이 생긴다 → `/status/admin`에서 다듬어 공개하거나 지운다. 디스코드 알림은 선택(아래 6번).
+- 같은 판정이 2번 연속이면 상태를 확정한다. 장애로 바뀌면 "조사 중" 장애 **초안**(공개 안 함)이 생긴다 → Backstage(또는 비상용 `/status/admin`)에서 다듬어 공개하거나 지운다. 디스코드 알림은 선택(아래 6번).
 - 기록: 1분 기록 7일, 하루 요약 90일(한국 시간 날짜). 가동률은 "느림"도 가동으로 친다.
 - 장애·공지 글은 한국어로만 쓴다(en·ja 페이지에 안내 한 줄).
-- 코드: `apps/onstage/packages/status-core`(판정·D1), `apps/onstage/workers/status-checker`(체커), `apps/onstage/migrations/0001_status.sql`(스키마), `apps/onstage/src/lib/status`·`src/routes/[[lang=lang]]/status`·`src/routes/status/admin`·`src/routes/api/status/summary`.
+- 코드: `apps/onstage/packages/status-core`(판정·D1), `apps/onstage/workers/status-checker`(체커), `apps/onstage/migrations/0001_status.sql`(스키마), `apps/onstage/src/lib/status`·`src/routes/[[lang=lang]]/status`·`src/routes/status/admin`·`src/routes/api/status/summary`·`src/routes/api/status/manage`(처리 `src/lib/status/manage.server.ts`, 입력 검사는 비상용 페이지와 같은 `admin-forms.ts`).
 
 ### 요약 API (Backstage 홈용, 계약 v1)
 
@@ -69,6 +72,28 @@
 ```
 
 D1을 연결하기 전에는 503 `{"error":"not_configured"}`, 읽기 실패는 500 `{"error":"unavailable"}`. Backstage는 CSP `connect-src`에 `https://scls-onstage.soiv-studio.xyz`를 더해야 한다. 칸은 더해질 수 있으니 모르는 칸은 무시한다.
+
+### 관리 API (서버 간 전용, 계약 v1)
+
+SCLS API만 부른다. 기준 주소 `https://scls-onstage.soiv-studio.xyz/api/status/manage`(끝에 `/` 없이 GET = 개요).
+
+- 모든 요청에 `Authorization: Bearer <STATUS_ADMIN_SECRET>`. Onstage에 비밀키가 없거나 32자보다 짧으면 503 `not_configured`, 틀리면 401 `unauthorized`(본문 검사보다 먼저). D1이 없어도 503 `not_configured`.
+- 본문은 `Content-Type: application/json`(아니면 415), 16 KB까지(413). 시각은 ISO 8601(시간대 포함). CORS 헤더 없음, 응답은 `Cache-Control: no-store`.
+- 바꾸면 공개 페이지·요약 API에 바로 보인다(15초 재사용을 비운다). 입력 규칙은 비상용 페이지와 같다(제목 120자, 본문 5000자, 시작 시각은 미래 불가, 공지 끝은 시작보다 뒤, 모르는 구성 요소 키는 버림).
+
+| 방법·경로                      | 본문                                                                                      | 응답                                                                              |
+| ------------------------------ | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `GET /`                        | —                                                                                         | 200 개요: 지금 상태·구성 요소, 장애 100건(초안 포함), 공지 50건, 입력용 `options` |
+| `POST /incidents`              | `title, impact, status, body`, 선택 `components[], published(기본 false=초안), startedAt` | 201 `{incident}`                                                                  |
+| `PATCH /incidents/{id}`        | 보낸 칸만: `title, impact, components, startedAt, published`                              | 200 `{incident}`                                                                  |
+| `POST /incidents/{id}/updates` | `status, body` — 진행 글. `status: "resolved"`가 해결                                     | 201 `{incident}`                                                                  |
+| `DELETE /incidents/{id}`       | — (초안만. 공개한 것은 409 `published`)                                                   | 200 `{deleted}`                                                                   |
+| `POST /notices`                | `kind, title`, 선택 `body, startsAt(기본 지금), endsAt(null=내릴 때까지)`                 | 201 `{notice}`                                                                    |
+| `PATCH /notices/{id}`          | 보낸 칸만: `kind, title, body, startsAt, endsAt`                                          | 200 `{notice}`                                                                    |
+| `POST /notices/{id}/end`       | — 지금 내리기 (이미 끝났으면 409 `already_ended`)                                         | 200 `{notice}`                                                                    |
+| `DELETE /notices/{id}`         | —                                                                                         | 200 `{deleted}`                                                                   |
+
+`incident` = `{id, title, components, impact, status, published, auto, startedAt, resolvedAt, createdAt, updatedAt, updates:[{id, status, body, createdAt}]}`(진행 글은 오래된 것부터), `notice` = `{id, kind, title, body, startsAt, endsAt, createdAt, active}`. 그 밖의 오류: 400 `invalid_json` / `invalid_body`(+`issues`: 화면에 그대로 보여도 되는 한국어 문장), 404 `not_found`, 405 `method_not_allowed`, 500 `unavailable`.
 
 ## 오너 할 일 (한 번)
 
@@ -125,6 +150,35 @@ pnpm status:config aud <복사한 AUD 태그>
 
 AUD는 비밀 값이 아니다(커밋한다). Access를 거치지 않는 주소(workers.dev 등)로 들어와도 서버가 토큰을 확인해 403이다.
 
+### 4-2. 관리 API 비밀키 (Backstage에서 관리하려면)
+
+Onstage와 SCLS API(Fly)에 **같은 비밀키**를 넣는다. 안 넣으면 Backstage 관리 화면만 "설정 안 됨"이고 공개 페이지·비상용 페이지는 그대로다.
+
+1. 32자 이상 무작위 값을 하나 만든다: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` — 출력은 아래 두 곳에 바로 붙여 넣고 어디에도 남기지 않는다.
+2. Onstage에 넣기 (`apps/onstage`에서, 넣는 즉시 적용·푸시 필요 없음):
+
+   ```sh
+   pnpm exec wrangler secret put STATUS_ADMIN_SECRET   # 1번 값 붙여 넣기
+   ```
+
+   대시보드로 하려면 Workers 및 Pages → `scls-platform-onstage` → 설정 → 변수 및 비밀 → 추가:
+
+   | 칸   | 값                    |
+   | ---- | --------------------- |
+   | 유형 | 비밀(Secret)          |
+   | 이름 | `STATUS_ADMIN_SECRET` |
+   | 값   | 1번 값                |
+
+3. SCLS API(Fly)에 넣기 — 터미널에서(이 명령은 API를 다시 배포한다):
+   ```sh
+   flyctl secrets set -a scls-api STATUS_ADMIN_URL=https://scls-onstage.soiv-studio.xyz/api/status/manage STATUS_ADMIN_SECRET=<1번과 같은 값>
+   ```
+4. Backstage 왼쪽 메뉴 **운영 → 서비스 상태**를 열어 현재 상태가 보이면 끝.
+   - "설정 안 됨" → 3번 Fly secret이 빠졌다(또는 2번 Onstage secret이 없다).
+   - "비밀키를 거절" → 두 곳의 값이 다르다. 같은 값으로 2·3번을 다시 한다.
+
+값을 바꿀 때는 두 곳을 함께 바꾼다.
+
 ### 5. 커밋·푸시 (Onstage 배포)
 
 2·4번이 바꾼 `wrangler.jsonc`, `worker-configuration.d.ts`, `workers/status-checker/wrangler.jsonc`를 커밋해 푸시한다. Cloudflare가 Onstage를 다시 배포한다(설정 바꿀 것 없음).
@@ -142,13 +196,14 @@ pnpm run deploy        # = 자리 id 확인 후 wrangler deploy ("pnpm deploy"�
 
 ### 7. 확인
 
-| 확인                                                                | 이렇게 보이면 된다                              |
-| ------------------------------------------------------------------- | ----------------------------------------------- |
-| 대시보드 → Workers 및 Pages → `scls-status-checker` → 설정 → 트리거 | Cron `* * * * *`                                |
-| 2~3분 뒤 `https://scls-onstage.soiv-studio.xyz/status`              | "마지막 확인 방금", 구성 요소 넷에 상태         |
-| `https://scls-onstage.soiv-studio.xyz/api/status/summary`           | `"schemaVersion":1` JSON                        |
-| `https://scls-onstage.soiv-studio.xyz/status/admin`                 | Access 로그인 뒤 "상태 관리" 화면               |
-| 체커 로그 (`workers/status-checker`에서 `pnpm tail`)                | `[status-checker] onstage=ok(200) … db=ok(200)` |
+| 확인                                                                | 이렇게 보이면 된다                                |
+| ------------------------------------------------------------------- | ------------------------------------------------- |
+| 대시보드 → Workers 및 Pages → `scls-status-checker` → 설정 → 트리거 | Cron `* * * * *`                                  |
+| 2~3분 뒤 `https://scls-onstage.soiv-studio.xyz/status`              | "마지막 확인 방금", 구성 요소 넷에 상태           |
+| `https://scls-onstage.soiv-studio.xyz/api/status/summary`           | `"schemaVersion":1` JSON                          |
+| `https://scls-onstage.soiv-studio.xyz/status/admin`                 | Access 로그인 뒤 "상태 관리 · 비상용" 화면        |
+| Backstage → 운영 → 서비스 상태                                      | 장애·공지 목록, 만든 장애가 `/status`에 바로 보임 |
+| 체커 로그 (`workers/status-checker`에서 `pnpm tail`)                | `[status-checker] onstage=ok(200) … db=ok(200)`   |
 
 ### 문제가 생기면
 
@@ -160,6 +215,9 @@ pnpm run deploy        # = 자리 id 확인 후 wrangler deploy ("pnpm deploy"�
 | DB만 계속 "확인 중"                                   | API에 `/v1/health/db`가 배포됐는지(배포 전에는 404 → 판정 보류)                                                                                           |
 | 사이트는 잘 열리는데 Onstage·Backstage가 계속 "장애"  | 체커 로그의 상태 코드 확인. 403이면 Cloudflare 봇 차단·WAF가 Worker 요청을 막은 것 → 그 규칙에서 User-Agent `scls-status-checker` 예외를 두거나 알려 주기 |
 | `/status/admin`이 "아직 설정되지 않았습니다"(503)     | 4번 AUD를 넣고 5번 푸시                                                                                                                                   |
+| Backstage 서비스 상태가 "설정 안 됨"                  | 4-2번 3단계 Fly secret(또는 2단계 Onstage secret)                                                                                                         |
+| Backstage 서비스 상태가 "비밀키를 거절"               | 두 곳의 `STATUS_ADMIN_SECRET`이 같은지 — 같은 값으로 4-2번 2·3단계 다시                                                                                   |
+| Backstage 서비스 상태가 Onstage 응답 없음             | 비상용 `/status/admin`으로 관리하고, Onstage 배포·D1 상태 확인                                                                                            |
 | `/status/admin`이 Forbidden(403)                      | Access 정책에 그 이메일이 있는지, 경로가 `status/admin`인지                                                                                               |
 
 ## 왜 자리 id를 쓰지 않나
@@ -181,6 +239,8 @@ cd apps/onstage
 pnpm status:migrate                # 로컬 D1에 표 (.wrangler/state)
 pnpm status:seed partial           # 가짜 데이터: normal | partial | major | stale | empty
 pnpm dev                           # http://localhost:5173/status, /status/admin (dev에서만 Access 건너뜀)
+# (선택) 관리 API: .env에 STATUS_ADMIN_SECRET=<32자 이상 아무 값> 뒤
+#   curl -H "Authorization: Bearer <값>" http://localhost:5173/api/status/manage
 pnpm checker:dev                   # (선택) 체커를 로컬로 — 다른 터미널에서 curl "http://localhost:8788/__scheduled?cron=*+*+*+*+*"
 ```
 
