@@ -27,7 +27,7 @@
 		// (토큰 서명은 Access 공개키로 확인). AUD가 비어 있으면 관리 페이지는 503(열리지 않음).
 		// AUD는 `pnpm status:config aud <태그>`로 넣는다. 아래 env.local에도 같은 값을 둔다.
 		"ACCESS_TEAM_DOMAIN": "psquare-division.cloudflareaccess.com",
-		"ACCESS_AUD": ""
+		"ACCESS_AUD": "82ea6aad49ff1581182c9552ad53c127e40bfc934503f614e8624e62a89b56dd"
 	},
 	"env": {
 		// 로컬 개발 전용(pnpm dev·preview·status:migrate·status:seed) — 배포하지 않는다.
@@ -44,7 +44,7 @@
 			],
 			"vars": {
 				"ACCESS_TEAM_DOMAIN": "psquare-division.cloudflareaccess.com",
-				"ACCESS_AUD": ""
+				"ACCESS_AUD": "82ea6aad49ff1581182c9552ad53c127e40bfc934503f614e8624e62a89b56dd"
 			}
 		}
 	}

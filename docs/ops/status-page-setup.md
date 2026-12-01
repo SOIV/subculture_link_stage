@@ -97,7 +97,7 @@ SCLS API만 부른다. 기준 주소 `https://scls-onstage.soiv-studio.xyz/api/s
 
 ## 오너 할 일 (한 번)
 
-> 진행(2026-12-02): 1~3번 완료 — D1 `scls-status`(`12998e90-ef11-41ca-b10e-196e8aebf4ba`)를 오너가 만들었고, id 넣기와 원격 마이그레이션(표 7개·색인 3개 확인)은 작업자가 이 PC의 wrangler 로그인으로 했다. 남은 것은 4번부터.
+> 진행(2026-12-02): 1~3번 완료 — D1 `scls-status`(`12998e90-ef11-41ca-b10e-196e8aebf4ba`)를 오너가 만들었고, id 넣기와 원격 마이그레이션(표 7개·색인 3개 확인)은 작업자가 이 PC의 wrangler 로그인으로 했다. 4번 완료 — 오너가 Access 앱을 만들고 AUD(`82ea6aad…56dd`)를 `pnpm status:config aud`로 넣었다(팀 도메인 `psquare-division.cloudflareaccess.com` 확인). 남은 것은 4-2번(관리 API 비밀키)부터 — 4번 AUD는 5번 푸시 뒤에 적용된다.
 
 **순서를 지킨다.** D1을 만들고 표(테이블)를 만든 **뒤에** 푸시한다. 그 전에 이 브랜치가 배포돼도 사이트는 그대로 뜨고 `/status`만 "준비하고 있어요"가 보인다(D1 칸이 없으면 배포가 깨지지 않게 해 두었다 — 아래 "왜 자리 id를 쓰지 않나").
 
