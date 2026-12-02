@@ -69,6 +69,17 @@ export const FEATURE_KINDS: readonly FeatureKind[] = [
 	'OTHER'
 ];
 
+/** 무대·행사 구역의 색 힌트(2026-12-03 계약 추가). 화면이 테마 색으로 바꿔 쓴다. */
+export type ColorHint = 'red' | 'blue' | 'green' | 'yellow' | 'purple' | 'gray';
+export const COLOR_HINTS: readonly ColorHint[] = [
+	'red',
+	'blue',
+	'green',
+	'yellow',
+	'purple',
+	'gray'
+];
+
 export type VenueMapFeature = {
 	id: string;
 	/** 계약에 없는 새 값도 올 수 있다(string). 화면은 knownFeatureKind로 좁혀 쓴다. */
@@ -76,6 +87,22 @@ export type VenueMapFeature = {
 	/** 요청 언어 이름(없으면 API가 en→ko→ja 순으로 대신 채움). null이면 화면이 종류 이름을 쓴다. */
 	label: string | null;
 	shape: Shape;
+	/**
+	 * 색 힌트 — 무대·행사 구역에만 온다(건물 시설은 화면이 종류별 고정 색). 없으면 null,
+	 * 이 칸이 생기기 전 응답이면 undefined. 모르는 값은 sanitizeVenueMap이 null로 바꾼다.
+	 */
+	colorHint?: ColorHint | null;
+	/** 같은 무대의 무대·객석·스탠딩 구역을 묶는 key(예: 'red-stage'). 없으면 null. */
+	group?: string | null;
+};
+
+/**
+ * 부스의 공식 분류(게임·애니메이션 등 — 공식 배치도·부스 안내의 분류). 2026-12-03 계약 추가(선택 칸):
+ * 부스 `category`, 지도 응답 `categories`(공식 순서). 이 칸이 없는 옛 응답도 그대로 동작해야 한다.
+ */
+export type VenueMapCategory = {
+	key: string;
+	name: { ko: string; en: string; ja: string };
 };
 
 export type VenueMapBooth = {
@@ -89,6 +116,8 @@ export type VenueMapBooth = {
 	/** 공식 부스·기업 페이지(http(s)). */
 	url: string | null;
 	shape: Shape;
+	/** 공식 분류. 없으면 null(목록에서 '기타'), 이 칸이 생기기 전 응답이면 undefined. */
+	category?: VenueMapCategory | null;
 };
 
 /** 공식 배치도. imageUrl은 이용 조건이 이미지 표시를 허용한 곳만 있다(기본 null — 그때는 url 링크만). */
@@ -115,6 +144,8 @@ export type VenueMap = {
 	features: VenueMapFeature[];
 	/** 부스 번호 순서. READY·UPDATING에서만 채워진다. */
 	booths: VenueMapBooth[];
+	/** 공식 분류 목록(공식 순서). 이 칸이 생기기 전 응답이면 없다 — sanitizeVenueMap이 빈 배열로 채운다. */
+	categories?: VenueMapCategory[];
 };
 
 export function knownFeatureKind(kind: string): FeatureKind {
@@ -175,6 +206,17 @@ export function isVenueMap(data: unknown): data is VenueMap {
 	);
 }
 
+export function isCategory(value: unknown): value is VenueMapCategory {
+	if (!isObject(value) || typeof value.key !== 'string' || !value.key) return false;
+	const name = value.name;
+	return (
+		isObject(name) &&
+		typeof name.ko === 'string' &&
+		typeof name.en === 'string' &&
+		typeof name.ja === 'string'
+	);
+}
+
 function isLayout(value: unknown): value is VenueMapLayout {
 	return isObject(value) && typeof value.url === 'string';
 }
@@ -197,16 +239,28 @@ export function sanitizeVenueMap(map: VenueMap): VenueMap {
 			bounds.height > 0
 				? bounds
 				: null,
-		features: map.features.filter(
-			(feature) => isObject(feature) && typeof feature.id === 'string' && isShape(feature.shape)
-		),
-		booths: map.booths.filter(
-			(booth) =>
-				isObject(booth) &&
-				typeof booth.id === 'string' &&
-				typeof booth.number === 'string' &&
-				isShape(booth.shape)
-		)
+		features: map.features
+			.filter(
+				(feature) => isObject(feature) && typeof feature.id === 'string' && isShape(feature.shape)
+			)
+			.map((feature) => ({
+				...feature,
+				colorHint: (COLOR_HINTS as readonly unknown[]).includes(feature.colorHint)
+					? feature.colorHint
+					: null,
+				group: typeof feature.group === 'string' && feature.group ? feature.group : null
+			})),
+		// 분류 모양이 틀리면 그 부스만 분류 없음(null)으로 둔다 — 부스는 버리지 않는다.
+		booths: map.booths
+			.filter(
+				(booth) =>
+					isObject(booth) &&
+					typeof booth.id === 'string' &&
+					typeof booth.number === 'string' &&
+					isShape(booth.shape)
+			)
+			.map((booth) => ({ ...booth, category: isCategory(booth.category) ? booth.category : null })),
+		categories: Array.isArray(map.categories) ? map.categories.filter(isCategory) : []
 	};
 }
 

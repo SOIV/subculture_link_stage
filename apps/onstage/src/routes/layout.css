@@ -18,6 +18,14 @@
 	}
 }
 
+/* 행사장 지도 화면에서 휴대폰을 가로로 돌리면(낮은 화면) 헤더를 화면 위에 붙이지 않는다 — 스크롤하면
+	헤더가 올라가서 낮은 화면을 지도에 다 쓴다(지도 페이지가 html에 data-venue-map을 단다). */
+@media (orientation: landscape) and (max-height: 540px) {
+	html[data-venue-map] [data-site-header] {
+		position: relative;
+	}
+}
+
 /* 움직임 줄이기를 켠 사람에게는 시트를 바로 띄운다. */
 @media (prefers-reduced-motion: reduce) {
 	.animate-sheet-in {

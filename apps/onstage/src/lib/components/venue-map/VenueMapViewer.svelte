@@ -3,9 +3,15 @@
 	// 오른쪽 위 버튼(확대·축소·전체 보기), 지도에 초점이 있을 때 방향키·+/−·0 키. 끌지 않고 누르면 그
 	// 자리 부스를 고른다(빈 곳을 누르면 선택을 푼다).
 	//
+	// 터치 화면에서 페이지 안에 놓인 지도(cooperative)는 한 손가락은 페이지 스크롤, 두 손가락은 지도 이동·확대다
+	// (Google 지도·Mapbox 임베드와 같은 방식 — 지도 위에서 스크롤이 갇히지 않게). 한 손가락으로 끌면 안내를
+	// 잠깐 띄운다. 전체 화면(cooperative=false)에서는 한 손가락으로도 지도를 움직인다.
+	//
 	// 화면 상태는 "가운데 점 + 1m가 몇 픽셀인지"($lib/venue-map/geometry.ts). 브라우저가 SVG를 다시
 	// 그리는 일은 viewBox만 바꿔서 한다 — 도형은 그대로이고 글자만 배율에 따라 보이고 숨는다.
+	import Expand from '@lucide/svelte/icons/expand';
 	import Maximize from '@lucide/svelte/icons/maximize';
+	import Shrink from '@lucide/svelte/icons/shrink';
 	import Minus from '@lucide/svelte/icons/minus';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { untrack, type Snippet } from 'svelte';
@@ -34,7 +40,10 @@
 		matchIds = null,
 		focusRequest = null,
 		onselect,
-		overlay
+		overlay,
+		cooperative = false,
+		fullscreen = false,
+		onfullscreen
 	}: {
 		locale: Locale;
 		/** 지도 전체 범위(미터). */
@@ -48,6 +57,12 @@
 		onselect: (id: string | null) => void;
 		/** 지도 위에 겹쳐 놓을 것(부스 카드). */
 		overlay?: Snippet;
+		/** 터치에서 한 손가락은 페이지 스크롤, 두 손가락은 지도(페이지 안에 놓인 지도). */
+		cooperative?: boolean;
+		/** 지금 전체 화면인지(버튼 모양·이름). */
+		fullscreen?: boolean;
+		/** 있으면 전체 화면 켜고 끄는 버튼을 단다. */
+		onfullscreen?: () => void;
 	} = $props();
 
 	let width = $state(0);
@@ -187,6 +202,19 @@
 		const previous = pointers.get(event.pointerId);
 		if (!previous || !view) return;
 		const point = localPoint(event);
+		// 한 손가락 터치는 페이지 스크롤에 맡긴다(브라우저가 스크롤을 시작하면 pointercancel이 온다).
+		if (pointers.size === 1 && cooperative && event.pointerType === 'touch') {
+			if (
+				gesture &&
+				Math.hypot(point[0] - gesture.startX, point[1] - gesture.startY) >= TAP_SLOP_PX
+			) {
+				gesture.moved = true;
+				showHint();
+			}
+			// 두 번째 손가락이 닿을 때 확대 계산이 튀지 않게 위치는 계속 적어 둔다.
+			pointers.set(event.pointerId, point);
+			return;
+		}
 		if (pointers.size === 1) {
 			if (gesture && !gesture.moved) {
 				const distance = Math.hypot(point[0] - gesture.startX, point[1] - gesture.startY);
@@ -224,6 +252,28 @@
 		gesture = null;
 		dragging = false;
 	}
+
+	// 두 손가락으로 지도를 움직일 때 페이지가 같이 스크롤·확대되지 않게 막는다(터치 이벤트만 막을 수 있다).
+	// 한 손가락은 막지 않는다 — 페이지 스크롤.
+	$effect(() => {
+		const element = container;
+		if (!element) return;
+		const ontouchmove = (event: TouchEvent) => {
+			if (event.touches.length >= 2 && event.cancelable) event.preventDefault();
+		};
+		element.addEventListener('touchmove', ontouchmove, { passive: false });
+		return () => element.removeEventListener('touchmove', ontouchmove);
+	});
+
+	// "두 손가락으로 움직여요" 안내 — 한 손가락으로 지도를 끌려고 할 때 잠깐.
+	let hintVisible = $state(false);
+	let hintTimer: ReturnType<typeof setTimeout> | undefined;
+	function showHint() {
+		hintVisible = true;
+		clearTimeout(hintTimer);
+		hintTimer = setTimeout(() => (hintVisible = false), 1600);
+	}
+	$effect(() => () => clearTimeout(hintTimer));
 
 	// 휠은 브라우저 스크롤을 막아야 해서(passive: false) 직접 단다. 트랙패드 두 손가락 확대도 ctrl+휠로 온다.
 	$effect(() => {
@@ -283,7 +333,9 @@
 	aria-label={tv(locale, 'venueMap.mapLabel', { n: booths.length })}
 	aria-roledescription={t(locale, 'venueMap.title')}
 	aria-describedby="venue-map-keyboard-hint"
-	class="relative size-full touch-none overflow-hidden bg-zinc-200/60 outline-none select-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-inset dark:bg-zinc-950 {dragging
+	class="relative size-full {cooperative
+		? '[touch-action:pan-x_pan-y]'
+		: 'touch-none'} overflow-hidden bg-zinc-200/60 outline-none select-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-inset dark:bg-zinc-950 {dragging
 		? 'cursor-grabbing'
 		: 'cursor-grab'}"
 	{onpointerdown}
@@ -338,7 +390,38 @@
 		>
 			<Maximize class="size-4.5" aria-hidden="true" />
 		</button>
+		{#if onfullscreen}
+			{@const label = t(
+				locale,
+				fullscreen ? 'venueMap.fullscreen.exit' : 'venueMap.fullscreen.enter'
+			)}
+			<button
+				type="button"
+				class={controlClass}
+				aria-label={label}
+				title={label}
+				aria-pressed={fullscreen}
+				onclick={onfullscreen}
+			>
+				{#if fullscreen}
+					<Shrink class="size-4.5" aria-hidden="true" />
+				{:else}
+					<Expand class="size-4.5" aria-hidden="true" />
+				{/if}
+			</button>
+		{/if}
 	</div>
+
+	{#if cooperative}
+		<div
+			aria-hidden="true"
+			class="pointer-events-none absolute inset-0 flex items-center justify-center bg-zinc-950/45 p-6 text-center text-sm font-medium text-white transition-opacity duration-200 {hintVisible
+				? 'opacity-100'
+				: 'opacity-0'}"
+		>
+			{t(locale, 'venueMap.twoFingerHint')}
+		</div>
+	{/if}
 
 	{#if overlay}
 		<div data-map-ui class="contents">{@render overlay()}</div>

@@ -1,7 +1,13 @@
 // 가짜 행사장 지도 — 개발 서버의 미리보기(?mapDemo=…)와 테스트에서만 쓴다. 실제 장소·행사·기업과 상관없는
 // 가상의 전시장이다(가로 140m × 세로 80m, 홀 2개). 운영 빌드에는 들어가지 않는다(dev 조건으로만 불러온다).
 import type { Locale } from '$lib/i18n';
-import type { VenueMap, VenueMapBooth, VenueMapFeature, VenueMapStatus } from './types';
+import type {
+	VenueMap,
+	VenueMapBooth,
+	VenueMapCategory,
+	VenueMapFeature,
+	VenueMapStatus
+} from './types';
 
 const LABELS: Record<Locale, Record<string, string>> = {
 	ko: {
@@ -16,7 +22,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
 		firstAid: '구급실',
 		stairs: '계단',
 		elevator: '엘리베이터',
-		queue: '대기열'
+		queue: '대기열',
+		subStage: '서브 무대',
+		audience: '관객석'
 	},
 	ja: {
 		hallA: 'Aホール',
@@ -30,7 +38,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
 		firstAid: '救護室',
 		stairs: '階段',
 		elevator: 'エレベーター',
-		queue: '待機列'
+		queue: '待機列',
+		subStage: 'サブステージ',
+		audience: '観客席'
 	},
 	en: {
 		hallA: 'Hall A',
@@ -44,7 +54,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
 		firstAid: 'First aid',
 		stairs: 'Stairs',
 		elevator: 'Elevator',
-		queue: 'Queue area'
+		queue: 'Queue area',
+		subStage: 'Sub stage',
+		audience: 'Audience'
 	}
 };
 
@@ -74,6 +86,13 @@ const CIRCLE_NAMES = [
 	'작은 별 상점',
 	'Velvet Ink',
 	'しろくま舎'
+];
+
+// 가상의 공식 분류(2026-12-03 계약). 순서가 공식 순서다.
+const CATEGORIES: VenueMapCategory[] = [
+	{ key: 'game', name: { ko: '게임', en: 'Games', ja: 'ゲーム' } },
+	{ key: 'anime', name: { ko: '애니메이션', en: 'Animation', ja: 'アニメ' } },
+	{ key: 'creator', name: { ko: '창작·동인', en: 'Creators', ja: '創作・同人' } }
 ];
 
 const COMPANY_NAMES = [
@@ -176,10 +195,13 @@ function hallAFeatures(text: Record<string, string>): VenueMapFeature[] {
 
 function eventFeatures(text: Record<string, string>): VenueMapFeature[] {
 	return [
+		// 메인 무대(레드)와 객석은 같은 group — 객석은 colorHint 없이 group으로 무대 색을 따른다.
 		{
 			id: 'stage',
 			kind: 'STAGE',
 			label: text.stage,
+			colorHint: 'red',
+			group: 'main-stage',
 			shape: {
 				type: 'polygon',
 				points: [
@@ -190,6 +212,22 @@ function eventFeatures(text: Record<string, string>): VenueMapFeature[] {
 					[100, 22]
 				]
 			}
+		},
+		{
+			id: 'stage-audience',
+			kind: 'AREA',
+			label: text.audience,
+			colorHint: null,
+			group: 'main-stage',
+			shape: { type: 'rect', x: 102, y: 27, width: 32, height: 5 }
+		},
+		{
+			id: 'sub-stage',
+			kind: 'STAGE',
+			label: text.subStage,
+			colorHint: 'blue',
+			group: 'sub-stage',
+			shape: { type: 'rect', x: 120, y: 56, width: 9, height: 4 }
 		},
 		{
 			id: 'info',
@@ -238,6 +276,8 @@ function booths(): VenueMapBooth[] {
 				name,
 				area: 'Hall A',
 				url: name && i % 3 === 0 ? `https://example.com/circle/${number}` : null,
+				// 분류가 아직 없는 부스도 섞는다(목록에서 '기타').
+				category: i % 5 === 4 ? null : CATEGORIES[2],
 				shape: {
 					type: 'rect',
 					x: 8 + i * 2.5 + Math.floor(i / 6) * 3,
@@ -257,6 +297,7 @@ function booths(): VenueMapBooth[] {
 			name,
 			area: 'Hall B',
 			url: `https://example.com/company/${i + 1}`,
+			category: CATEGORIES[i % 2],
 			shape: { type: 'rect', x: 78 + col * 14, y: 34 + row * 16, width: 10, height: 10 }
 		});
 	});
@@ -266,6 +307,7 @@ function booths(): VenueMapBooth[] {
 		name: 'Rotated Booth',
 		area: 'Hall B',
 		url: null,
+		category: null,
 		shape: { type: 'rect', x: 108, y: 68, width: 8, height: 4, rotation: 30 }
 	});
 	return list;
@@ -296,7 +338,8 @@ export function demoVenueMap(status: VenueMapStatus, locale: Locale): VenueMap {
 		updatedAt: '2026-11-28T09:00:00.000Z',
 		bounds: drawn ? { x: 0, y: 0, width: 140, height: 80 } : null,
 		features: drawn ? [...hallAFeatures(text), ...eventFeatures(text)] : [],
-		booths: drawn ? booths() : []
+		booths: drawn ? booths() : [],
+		categories: drawn ? CATEGORIES : []
 	};
 }
 

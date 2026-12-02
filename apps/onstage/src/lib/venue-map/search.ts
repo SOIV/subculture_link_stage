@@ -1,6 +1,7 @@
 // 부스 번호·이름 검색과 목록 정렬. 행사장에서는 "A12", "a-12", "Ａ－１２"처럼 제각각 입력하므로
 // 번호는 글자·숫자만 남겨 비교하고, 이름은 전각/반각·대소문자·띄어쓰기를 무시한다.
-import type { VenueMapBooth } from './types';
+import type { Locale } from '$lib/i18n';
+import type { VenueMapBooth, VenueMapCategory } from './types';
 
 /** 전각→반각(NFKC), 소문자, 띄어쓰기 제거. */
 export function normalizeText(value: string): string {
@@ -64,4 +65,62 @@ export function groupBoothsByArea(booths: VenueMapBooth[]): BoothGroup[] {
 		...result.filter((group) => group.area !== null),
 		...result.filter((group) => group.area === null)
 	];
+}
+
+export type CategoryGroup = {
+	/** 분류 key. '기타'(분류 없음) 묶음은 null. */
+	key: string | null;
+	/** 화면 언어 이름. '기타'는 null — 화면이 사전의 '기타'를 쓴다. */
+	name: string | null;
+	booths: VenueMapBooth[];
+};
+
+/** 분류 이름 — 화면 언어, 비어 있으면 ko → en → ja → key 순서로 대신한다. */
+export function categoryName(category: VenueMapCategory, locale: Locale): string {
+	const name = category.name;
+	return (name[locale] || name.ko || name.en || name.ja || category.key).trim();
+}
+
+/**
+ * 목록 보기·검색 결과용 — 공식 분류(category)로 묶는다(2026-12-03 계약).
+ * 순서: 응답 categories 순서 → categories에 없지만 부스에 붙은 분류(처음 나온 순서) → 분류 없는 부스('기타').
+ * 묶음 안은 번호 순서. 부스가 없는 분류는 빼고, 분류가 하나도 없는 지도(옛 응답)면 '기타' 한 묶음이다.
+ */
+export function groupBoothsByCategory(
+	booths: VenueMapBooth[],
+	categories: readonly VenueMapCategory[],
+	locale: Locale
+): CategoryGroup[] {
+	const order = new Map<string, VenueMapCategory>();
+	for (const category of categories)
+		if (!order.has(category.key)) order.set(category.key, category);
+	for (const booth of booths) {
+		const category = booth.category;
+		if (category && !order.has(category.key)) order.set(category.key, category);
+	}
+	const lists = new Map<string | null, VenueMapBooth[]>();
+	for (const booth of booths) {
+		const key = booth.category?.key ?? null;
+		const list = lists.get(key);
+		if (list) list.push(booth);
+		else lists.set(key, [booth]);
+	}
+	const sorted = (list: VenueMapBooth[]) =>
+		[...list].sort((a, b) => compareBoothNumbers(a.number, b.number));
+	const groups: CategoryGroup[] = [];
+	for (const [key, category] of order) {
+		const list = lists.get(key);
+		if (list) groups.push({ key, name: categoryName(category, locale), booths: sorted(list) });
+	}
+	const others = lists.get(null);
+	if (others) groups.push({ key: null, name: null, booths: sorted(others) });
+	return groups;
+}
+
+/** 이 지도에 공식 분류가 있는지 — 없으면(옛 응답·분류 전 데이터) 목록은 예전처럼 구역(홀)으로 묶는다. */
+export function hasCategories(
+	booths: readonly VenueMapBooth[],
+	categories: readonly VenueMapCategory[]
+): boolean {
+	return categories.length > 0 || booths.some((booth) => booth.category);
 }

@@ -5,6 +5,8 @@
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import X from '@lucide/svelte/icons/x';
 	import { t, tv, type Locale } from '$lib/i18n';
+	import { localizeHallName } from '$lib/venue-map/labels';
+	import { categoryName } from '$lib/venue-map/search';
 	import type { VenueMapBooth } from '$lib/venue-map/types';
 	import { safeExternalUrl } from '$lib/url';
 
@@ -12,6 +14,15 @@
 		$props();
 
 	let href = $derived(safeExternalUrl(booth.url));
+	// 홀 이름은 지도 글자와 같게 화면 언어로('Hall 3' → '3홀'), 공식 분류가 있으면 앞에 붙인다.
+	let meta = $derived(
+		[
+			booth.category ? categoryName(booth.category, locale) : null,
+			localizeHallName(locale, booth.area)
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
 </script>
 
 <section
@@ -27,8 +38,8 @@
 			<p class="font-medium break-words {booth.name ? '' : 'text-zinc-500 dark:text-zinc-400'}">
 				{booth.name ?? t(locale, 'venueMap.booth.noName')}
 			</p>
-			{#if booth.area}
-				<p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{booth.area}</p>
+			{#if meta}
+				<p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{meta}</p>
 			{/if}
 		</div>
 		<button
