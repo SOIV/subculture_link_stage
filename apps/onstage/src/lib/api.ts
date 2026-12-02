@@ -5,6 +5,7 @@
 import { browser } from '$app/environment';
 import { PUBLIC_API_BASE_URL } from '$env/static/public';
 import type { Locale } from './i18n';
+import { isVenueMap, sanitizeVenueMap, type VenueMapStatus } from './venue-map/types';
 
 type ApiEnvelope<T> =
 	{ success: true; data: T } | { success: false; error: string; issues?: unknown };
@@ -123,6 +124,11 @@ export type EventDetail = Omit<EventSummary, 'venue'> & {
 	organizers: { id: string; slug: string; name: string; role: string }[];
 	urls: { type: EventUrlType; url: string; label: string | null; isPrimary: boolean }[];
 	ticket: { types: TicketType[]; channels: TicketChannel[] };
+	/**
+	 * 행사장 지도 요약(지도 API와 같은 상태·갱신 시각). 지도가 없거나 내려진 회차는 null, 이 칸이 생기기 전
+	 * 응답에는 없다(undefined) — 둘 다 지도 섹션을 숨긴다. 지도 본문은 getEventVenueMap으로 따로 받는다.
+	 */
+	venueMap?: { status: VenueMapStatus; updatedAt: string } | null;
 };
 
 /** 시리즈 카드에 보여줄 회차 하나(다음 회차·최근 회차). 자세한 내용은 /events/{slug}로 본다. */
@@ -352,6 +358,24 @@ export async function getEvent(fetchFn: typeof fetch, slug: string, locale: Loca
 		return await request(url, fetchFn, isEventDetail);
 	} catch (error) {
 		if (error instanceof ScLsApiError && error.code === 'EVENT_NOT_FOUND') return null;
+		throw error;
+	}
+}
+
+/**
+ * 회차의 행사장 지도(GET /v1/events/{slug}/venue-map, $lib/venue-map/types.ts). 지도 기록이 없거나 내려진
+ * 지도, 없는 행사는 null. 도형이 틀린 시설·부스는 빼고 돌려준다.
+ */
+export async function getEventVenueMap(fetchFn: typeof fetch, slug: string, locale: Locale) {
+	const url = buildUrl(`/events/${encodeURIComponent(slug)}/venue-map`, { locale });
+	try {
+		return sanitizeVenueMap(await request(url, fetchFn, isVenueMap));
+	} catch (error) {
+		if (
+			error instanceof ScLsApiError &&
+			(error.code === 'VENUE_MAP_NOT_FOUND' || error.code === 'EVENT_NOT_FOUND')
+		)
+			return null;
 		throw error;
 	}
 }

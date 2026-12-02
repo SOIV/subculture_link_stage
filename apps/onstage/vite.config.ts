@@ -77,6 +77,8 @@ export default defineConfig(({ mode }) => {
 				// 콘텐츠 보안 정책. 스크립트는 이 사이트 것과 SvelteKit이 nonce를 붙인 인라인(테마 결정 스크립트
 				// 포함, src/app.html)만 실행된다. 스타일은 Svelte의 style 속성(시리즈 색)·Tailwind 때문에 인라인을
 				// 허용하고, 글꼴은 Google Fonts만 받는다. 다른 사이트가 이 페이지를 iframe에 넣지 못하게 한다.
+				// 이미지는 https 주소도 허용한다 — 행사장 지도의 공식 배치도는 이용 조건이 허용한 행사만 원본 주소
+				// 그대로 띄우는데(API의 imageUrl), 주최측 사이트가 행사마다 달라 주소를 미리 정할 수 없다.
 				csp: {
 					mode: 'auto',
 					directives: {
@@ -84,7 +86,7 @@ export default defineConfig(({ mode }) => {
 						'script-src': ['self'],
 						'style-src': ['self', 'unsafe-inline', 'https://fonts.googleapis.com'],
 						'font-src': ['self', 'https://fonts.gstatic.com'],
-						'img-src': ['self', 'data:'],
+						'img-src': ['self', 'data:', 'https:'],
 						'connect-src': ['self', ...(apiOrigin ? [apiOrigin] : [])],
 						'manifest-src': ['self'],
 						'worker-src': ['self'],

@@ -1,9 +1,10 @@
+import { dev } from '$app/environment';
 import { error } from '@sveltejs/kit';
 import { emptyList, getEvent, listEventSeries, listTagGroups, orFallback } from '$lib/api';
 import { metaDescription, type PageSeo } from '$lib/seo';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch, parent, params }) => {
+export const load: PageLoad = async ({ fetch, parent, params, url }) => {
 	const { locale } = await parent();
 
 	// 태그·시리즈는 이름을 붙이는 데만 쓰므로, 못 받으면 slug를 그대로 보여주고 행사 본문은 막지 않는다.
@@ -13,6 +14,14 @@ export const load: PageLoad = async ({ fetch, parent, params }) => {
 		orFallback(listEventSeries(fetch, locale), emptyList())
 	]);
 	if (!event) error(404, '행사를 찾을 수 없습니다 / イベントが見つかりません / Event not found');
+
+	// 개발 서버에서만: ?mapDemo=…면 행사장 지도 칸을 가짜 상태로 보여 준다(지도 페이지와 같은 값,
+	// $lib/venue-map/fixtures.ts). 운영 빌드에서는 이 분기가 빠진다.
+	if (dev) {
+		const { demoStatusFromParam } = await import('$lib/venue-map/fixtures');
+		const demo = demoStatusFromParam(url.searchParams.get('mapDemo'));
+		if (demo) event.venueMap = { status: demo, updatedAt: new Date(0).toISOString() };
+	}
 
 	// 행사 응답의 tags/eventSeries는 slug만 주므로(§public-event-shape.ts) 사람이 읽는
 	// 이름은 각각 /v1/tags, /v1/event-series에서 만든 lookup으로 붙인다.

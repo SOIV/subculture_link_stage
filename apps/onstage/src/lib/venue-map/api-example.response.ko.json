@@ -1,0 +1,357 @@
+{
+	"success": true,
+	"data": {
+		"status": "READY",
+		"expectedPublishOn": null,
+		"layout": {
+			"url": "https://example.com/sample-expo-2026/floor-map",
+			"publishedOn": "2026-11-20",
+			"imageUrl": null
+		},
+		"newLayout": null,
+		"updatedAt": "2026-11-21T09:00:00.000Z",
+		"bounds": {
+			"x": 0,
+			"y": 0,
+			"width": 64,
+			"height": 44
+		},
+		"features": [
+			{
+				"id": "hall",
+				"kind": "HALL",
+				"label": "샘플 홀",
+				"shape": {
+					"type": "rect",
+					"x": 2,
+					"y": 2,
+					"width": 60,
+					"height": 40
+				}
+			},
+			{
+				"id": "wall-north",
+				"kind": "WALL",
+				"label": null,
+				"shape": {
+					"type": "line",
+					"points": [
+						[2, 2],
+						[62, 2]
+					]
+				}
+			},
+			{
+				"id": "wall-partition",
+				"kind": "WALL",
+				"label": null,
+				"shape": {
+					"type": "line",
+					"points": [
+						[40, 2],
+						[40, 12]
+					]
+				}
+			},
+			{
+				"id": "pillar-1",
+				"kind": "PILLAR",
+				"label": null,
+				"shape": {
+					"type": "circle",
+					"cx": 22,
+					"cy": 22,
+					"r": 0.5
+				}
+			},
+			{
+				"id": "pillar-2",
+				"kind": "PILLAR",
+				"label": null,
+				"shape": {
+					"type": "circle",
+					"cx": 42,
+					"cy": 22,
+					"r": 0.5
+				}
+			},
+			{
+				"id": "entrance-south",
+				"kind": "ENTRANCE",
+				"label": "입구",
+				"shape": {
+					"type": "rect",
+					"x": 28,
+					"y": 41,
+					"width": 8,
+					"height": 1
+				}
+			},
+			{
+				"id": "exit-east",
+				"kind": "EXIT",
+				"label": null,
+				"shape": {
+					"type": "rect",
+					"x": 61,
+					"y": 30,
+					"width": 1,
+					"height": 4
+				}
+			},
+			{
+				"id": "toilet-west",
+				"kind": "TOILET",
+				"label": null,
+				"shape": {
+					"type": "rect",
+					"x": 2,
+					"y": 34,
+					"width": 6,
+					"height": 8
+				}
+			},
+			{
+				"id": "info-desk",
+				"kind": "INFO",
+				"label": "안내",
+				"shape": {
+					"type": "rect",
+					"x": 30,
+					"y": 36,
+					"width": 4,
+					"height": 2
+				}
+			},
+			{
+				"id": "main-stage",
+				"kind": "STAGE",
+				"label": "메인 스테이지",
+				"shape": {
+					"type": "rect",
+					"x": 44,
+					"y": 4,
+					"width": 16,
+					"height": 8
+				}
+			},
+			{
+				"id": "queue-area",
+				"kind": "AREA",
+				"label": "대기열",
+				"shape": {
+					"type": "polygon",
+					"points": [
+						[10, 4],
+						[30, 4],
+						[30, 8],
+						[10, 8]
+					]
+				}
+			}
+		],
+		"booths": [
+			{
+				"id": "00000000-0000-4000-8000-000000000A01",
+				"number": "A-01",
+				"name": "샘플 출전사 A1",
+				"area": "Hall 1",
+				"url": "https://example.com/exhibitors/a1",
+				"shape": {
+					"type": "rect",
+					"x": 10,
+					"y": 14,
+					"width": 5,
+					"height": 4
+				}
+			},
+			{
+				"id": "00000000-0000-4000-8000-000000000A02",
+				"number": "A-02",
+				"name": "샘플 출전사 A2",
+				"area": "Hall 1",
+				"url": "https://example.com/exhibitors/a2",
+				"shape": {
+					"type": "rect",
+					"x": 16,
+					"y": 14,
+					"width": 5,
+					"height": 4
+				}
+			},
+			{
+				"id": "00000000-0000-4000-8000-000000000A03",
+				"number": "A-03",
+				"name": "샘플 출전사 A3",
+				"area": "Hall 1",
+				"url": "https://example.com/exhibitors/a3",
+				"shape": {
+					"type": "rect",
+					"x": 22,
+					"y": 14,
+					"width": 5,
+					"height": 4
+				}
+			},
+			{
+				"id": "00000000-0000-4000-8000-000000000A04",
+				"number": "A-04",
+				"name": "샘플 출전사 A4",
+				"area": "Hall 1",
+				"url": "https://example.com/exhibitors/a4",
+				"shape": {
+					"type": "rect",
+					"x": 28,
+					"y": 14,
+					"width": 5,
+					"height": 4
+				}
+			},
+			{
+				"id": "00000000-0000-4000-8000-000000000A05",
+				"number": "A-05",
+				"name": "샘플 출전사 A5",
+				"area": "Hall 1",
+				"url": "https://example.com/exhibitors/a5",
+				"shape": {
+					"type": "rect",
+					"x": 34,
+					"y": 14,
+					"width": 5,
+					"height": 4
+				}
+			},
+			{
+				"id": "00000000-0000-4000-8000-000000000A06",
+				"number": "A-06",
+				"name": "샘플 출전사 A6",
+				"area": "Hall 1",
+				"url": "https://example.com/exhibitors/a6",
+				"shape": {
+					"type": "rect",
+					"x": 40,
+					"y": 14,
+					"width": 5,
+					"height": 4
+				}
+			},
+			{
+				"id": "00000000-0000-4000-8000-000000000B01",
+				"number": "B-01",
+				"name": "샘플 출전사 B1",
+				"area": "Hall 1",
+				"url": "https://example.com/exhibitors/b1",
+				"shape": {
+					"type": "rect",
+					"x": 10,
+					"y": 26,
+					"width": 5,
+					"height": 4
+				}
+			},
+			{
+				"id": "00000000-0000-4000-8000-000000000B02",
+				"number": "B-02",
+				"name": "샘플 출전사 B2",
+				"area": "Hall 1",
+				"url": "https://example.com/exhibitors/b2",
+				"shape": {
+					"type": "rect",
+					"x": 16,
+					"y": 26,
+					"width": 5,
+					"height": 4
+				}
+			},
+			{
+				"id": "00000000-0000-4000-8000-000000000B03",
+				"number": "B-03",
+				"name": "샘플 출전사 B3",
+				"area": "Hall 1",
+				"url": "https://example.com/exhibitors/b3",
+				"shape": {
+					"type": "rect",
+					"x": 22,
+					"y": 26,
+					"width": 5,
+					"height": 4
+				}
+			},
+			{
+				"id": "00000000-0000-4000-8000-000000000B04",
+				"number": "B-04",
+				"name": "샘플 출전사 B4",
+				"area": "Hall 1",
+				"url": "https://example.com/exhibitors/b4",
+				"shape": {
+					"type": "rect",
+					"x": 28,
+					"y": 26,
+					"width": 5,
+					"height": 4
+				}
+			},
+			{
+				"id": "00000000-0000-4000-8000-000000000B05",
+				"number": "B-05",
+				"name": "샘플 출전사 B5",
+				"area": "Hall 1",
+				"url": "https://example.com/exhibitors/b5",
+				"shape": {
+					"type": "rect",
+					"x": 34,
+					"y": 26,
+					"width": 5,
+					"height": 4
+				}
+			},
+			{
+				"id": "00000000-0000-4000-8000-000000000B06",
+				"number": "B-06",
+				"name": "샘플 출전사 B6",
+				"area": "Hall 1",
+				"url": "https://example.com/exhibitors/b6",
+				"shape": {
+					"type": "rect",
+					"x": 40,
+					"y": 26,
+					"width": 5,
+					"height": 4
+				}
+			},
+			{
+				"id": "00000000-0000-4000-8000-000000000C01",
+				"number": "C-01",
+				"name": "회전 부스",
+				"area": "Hall 1",
+				"url": null,
+				"shape": {
+					"type": "rect",
+					"x": 50,
+					"y": 18,
+					"width": 6,
+					"height": 3,
+					"rotation": 30
+				}
+			},
+			{
+				"id": "00000000-0000-4000-8000-000000000C02",
+				"number": "C-02",
+				"name": "L字ブース",
+				"area": "Hall 1",
+				"url": null,
+				"shape": {
+					"type": "polygon",
+					"points": [
+						[48, 26],
+						[58, 26],
+						[58, 34],
+						[54, 34],
+						[54, 30],
+						[48, 30]
+					]
+				}
+			}
+		]
+	}
+}

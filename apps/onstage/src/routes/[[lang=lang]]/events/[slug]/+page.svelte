@@ -26,6 +26,8 @@
 	import { needsTranslationReview } from '$lib/translation';
 	import { safeExternalUrl } from '$lib/url';
 	import CountryBadge from '$lib/components/CountryBadge.svelte';
+	import VenueMapSection from '$lib/components/venue-map/VenueMapSection.svelte';
+	import { VENUE_MAP_STATUSES } from '$lib/venue-map/types';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -66,6 +68,12 @@
 	);
 	let hasTicketInfo = $derived(event.ticket.types.length > 0 || event.ticket.channels.length > 0);
 	let mapLinks = $derived(venueMapLinks(event.venue, event.countryCode));
+	// 행사장 지도 요약. 지도가 없거나(null) 이 칸이 생기기 전 API(undefined), 모르는 상태 값이면 칸을 숨긴다.
+	let venueMapStatus = $derived(
+		event.venueMap && VENUE_MAP_STATUSES.includes(event.venueMap.status)
+			? event.venueMap.status
+			: null
+	);
 	// API에서 온 외부 주소는 http(s)일 때만 링크로 만든다($lib/url.ts).
 	let links = $derived(
 		event.urls.flatMap((link) => {
@@ -228,6 +236,11 @@
 			{/if}
 		</section>
 	</div>
+
+	{#if venueMapStatus}
+		<!-- 장소 바로 아래 — 행사장에서 부스를 찾는 사람이 가장 먼저 찾는 곳. -->
+		<VenueMapSection {locale} slug={event.slug} status={venueMapStatus} />
+	{/if}
 
 	<section class={infoCardClass}>
 		<h2 class={sectionHeadingClass}>

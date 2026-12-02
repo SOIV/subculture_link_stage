@@ -9,6 +9,7 @@ vi.mock('$env/static/public', () => ({ PUBLIC_API_BASE_URL: 'https://api.test/v1
 const { load: loadHome } = await import('./+page');
 const { load: loadEvents } = await import('./events/+page');
 const { load: loadEvent } = await import('./events/[slug]/+page');
+const { load: loadVenueMap } = await import('./events/[slug]/map/+page');
 const { load: loadList } = await import('./series/+page');
 const { load: loadDetail } = await import('./series/[slug]/+page');
 
@@ -61,6 +62,62 @@ describe('메인·행사 일정 목록·행사 상세 load', () => {
 		);
 		await loadEvent(event(fetchFn, { slug: 'agf-2026' }));
 		expect(calls.sort()).toEqual(['/v1/event-series', '/v1/events/agf-2026', '/v1/tags']);
+	});
+});
+
+describe('행사장 지도 load', () => {
+	const detail = ok({ slug: 'agf-2026', title: 'AGF 2026', schedules: [], venue: null });
+	const map = ok({
+		status: 'READY',
+		expectedPublishOn: null,
+		layout: { url: 'https://example.com/map', publishedOn: '2026-11-20', imageUrl: null },
+		newLayout: null,
+		updatedAt: '2026-11-28T09:00:00.000Z',
+		bounds: { x: 0, y: 0, width: 10, height: 10 },
+		features: [],
+		booths: [
+			{
+				id: 'b1',
+				number: 'A-1',
+				name: null,
+				area: null,
+				url: null,
+				shape: { type: 'rect', x: 0, y: 0, width: 2, height: 2 }
+			}
+		]
+	});
+
+	it('행사·지도 두 번만 부른다', async () => {
+		const { calls, fetchFn } = fakeApi((path) =>
+			path === '/v1/events/agf-2026' ? detail : path.endsWith('/venue-map') ? map : list()
+		);
+		const data = (await loadVenueMap(event(fetchFn, { slug: 'agf-2026' }))) as Record<
+			string,
+			unknown
+		>;
+		expect(calls.sort()).toEqual(['/v1/events/agf-2026', '/v1/events/agf-2026/venue-map']);
+		expect(data.mapFailed).toBe(false);
+		expect((data.map as { booths: unknown[] }).booths).toHaveLength(1);
+	});
+
+	it('지도 기록이 없으면 404', async () => {
+		const { fetchFn } = fakeApi((path) =>
+			path.endsWith('/venue-map')
+				? { status: 404, body: { success: false, error: 'VENUE_MAP_NOT_FOUND' } }
+				: detail
+		);
+		await expect(loadVenueMap(event(fetchFn, { slug: 'agf-2026' }))).rejects.toMatchObject({
+			status: 404
+		});
+	});
+
+	it('지도만 못 받으면(통신 실패) 페이지는 열고 다시 시도 안내를 띄운다', async () => {
+		const { fetchFn } = fakeApi((path) => (path.endsWith('/venue-map') ? 'network-error' : detail));
+		const data = (await loadVenueMap(event(fetchFn, { slug: 'agf-2026' }))) as Record<
+			string,
+			unknown
+		>;
+		expect(data).toMatchObject({ map: null, mapFailed: true });
 	});
 });
 
