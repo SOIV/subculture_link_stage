@@ -14,3 +14,4 @@
 ## 2026-12
 
 - 행사 이름 재확인·정리(보류 3건 재확인, 63행·114칸 적용) — [event-name-recheck-2026-12-report.md](2026-12/event-name-recheck-2026-12-report.md)
+- 행사장 지도(2D) 1단계 API·DB, AGF 2026 공식 배치도 조사 — [venue-map-stage1-api-2026-12.md](2026-12/venue-map-stage1-api-2026-12.md)
