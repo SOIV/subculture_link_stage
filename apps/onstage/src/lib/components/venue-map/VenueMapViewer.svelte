@@ -117,6 +117,8 @@
 			if (!view || fittedFor !== target || !touched) {
 				if (fittedFor !== target) touched = false;
 				fittedFor = target;
+				// 홀 칩을 고르면 칸 높이도 바뀐다 — 옛 크기로 돌던 옮기기 애니메이션을 멈추고 새 크기로 맞춘다.
+				cancelAnimationFrame(frame);
 				view = clampView(fitView(fitRect ?? target, size), target, scaleLimits(target, size));
 				return;
 			}
