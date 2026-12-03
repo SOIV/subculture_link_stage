@@ -402,7 +402,9 @@
 	}
 
 	const controlClass =
-		'flex size-11 items-center justify-center text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-40 sm:size-10 dark:text-zinc-200 dark:hover:bg-white/[0.08]';
+		// 휴대폰(세로 640px 미만·가로 높이 540px 이하)은 34px로 작게(오너 결정 2026-12-03 — 지도를 덜 가리게),
+		// PC는 40px 그대로.
+		'flex size-10 items-center justify-center text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-40 max-sm:size-8.5 [@media(orientation:landscape)_and_(max-height:540px)]:size-8.5 dark:text-zinc-200 dark:hover:bg-white/[0.08]';
 </script>
 
 <!-- 지도 영역 자체가 조작 대상이다(끌기·확대·방향키) — 지도 앱처럼 role="application"으로 두고 키보드 초점을
@@ -442,7 +444,7 @@
 
 	<div
 		data-map-ui
-		class="absolute top-2 right-2 flex divide-x divide-y-0 divide-zinc-900/[0.08] overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-white/95 shadow-sm backdrop-blur sm:top-3 sm:right-3 sm:flex-col sm:divide-x-0 sm:divide-y dark:divide-white/[0.08] dark:border-white/[0.08] dark:bg-zinc-900/95"
+		class="absolute top-2 right-2 flex divide-x divide-y-0 divide-zinc-900/[0.08] overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-white/95 shadow-sm backdrop-blur max-sm:rounded-lg sm:top-3 sm:right-3 sm:flex-col sm:divide-x-0 sm:divide-y dark:divide-white/[0.08] dark:border-white/[0.08] dark:bg-zinc-900/95 [@media(orientation:landscape)_and_(max-height:540px)]:top-2 [@media(orientation:landscape)_and_(max-height:540px)]:right-2 [@media(orientation:landscape)_and_(max-height:540px)]:rounded-lg"
 	>
 		<button
 			type="button"
@@ -452,7 +454,10 @@
 			disabled={!view || view.scale >= limits.max}
 			onclick={() => zoomButton(1.5)}
 		>
-			<Plus class="size-5" aria-hidden="true" />
+			<Plus
+				class="size-5 max-sm:size-4 [@media(orientation:landscape)_and_(max-height:540px)]:size-4"
+				aria-hidden="true"
+			/>
 		</button>
 		<button
 			type="button"
@@ -462,7 +467,10 @@
 			disabled={!view || view.scale <= limits.min}
 			onclick={() => zoomButton(1 / 1.5)}
 		>
-			<Minus class="size-5" aria-hidden="true" />
+			<Minus
+				class="size-5 max-sm:size-4 [@media(orientation:landscape)_and_(max-height:540px)]:size-4"
+				aria-hidden="true"
+			/>
 		</button>
 		<button
 			type="button"
@@ -472,7 +480,10 @@
 			disabled={!view}
 			onclick={resetView}
 		>
-			<Maximize class="size-4.5" aria-hidden="true" />
+			<Maximize
+				class="size-4.5 max-sm:size-3.5 [@media(orientation:landscape)_and_(max-height:540px)]:size-3.5"
+				aria-hidden="true"
+			/>
 		</button>
 		{#if onfullscreen}
 			{@const label = t(
@@ -488,9 +499,15 @@
 				onclick={onfullscreen}
 			>
 				{#if fullscreen}
-					<Shrink class="size-4.5" aria-hidden="true" />
+					<Shrink
+						class="size-4.5 max-sm:size-3.5 [@media(orientation:landscape)_and_(max-height:540px)]:size-3.5"
+						aria-hidden="true"
+					/>
 				{:else}
-					<Expand class="size-4.5" aria-hidden="true" />
+					<Expand
+						class="size-4.5 max-sm:size-3.5 [@media(orientation:landscape)_and_(max-height:540px)]:size-3.5"
+						aria-hidden="true"
+					/>
 				{/if}
 			</button>
 		{/if}
