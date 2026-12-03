@@ -2,6 +2,8 @@
 
 오너 피드백(2026-12-03, 지도 1단계 운영 반영 뒤): "화장실이 건물 안에서 들어가는 것인지 바깥인지 구분이 안 된다", "외부 일부(로비·바깥 통로 등)까지 지도에 넣는 방안". 이 문서는 **설계 조사만** 적는다. 구현은 오너 확인 뒤에 한다.
 
+> 2026-12-03 후속: 오너 승인 뒤 2단계를 구현했다(`access` 칸·`focus` 대신 LOBBY·CORRIDOR·OUTDOOR 구역과 위치로 구분, 1~3층). 기록: [venue-map-stage2-kintex-outside-floors-2026-12.md](venue-map-stage2-kintex-outside-floors-2026-12.md).
+
 같은 날 scls-platform 브랜치 `SOIV/scls-venue-booth-classification`(커밋 `0090162`)에서 부스 공식 분류(`categories`·`booths[].category`)와 무대 구역 묶음·색 힌트(`features[].group`·`colorHint`)를 더했다. 그 내용은 §6에 짧게 적는다. 앞 단계 기록: [행사장 지도(2D) 1단계 API·DB](venue-map-stage1-api-2026-12.md).
 
 ## 1. 지금 데이터가 보여 주는 것
