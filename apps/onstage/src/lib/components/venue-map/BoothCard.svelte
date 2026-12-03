@@ -14,8 +14,18 @@
 	import type { VenueMapBooth } from '$lib/venue-map/types';
 	import { safeExternalUrl } from '$lib/url';
 
-	let { locale, booth, onclose }: { locale: Locale; booth: VenueMapBooth; onclose: () => void } =
-		$props();
+	let {
+		locale,
+		booth,
+		onclose,
+		height = $bindable(0)
+	}: {
+		locale: Locale;
+		booth: VenueMapBooth;
+		onclose: () => void;
+		/** 카드 높이(px) — 휴대폰에서 지도가 카드에 가린 부스를 비켜 맞출 때 쓴다. */
+		height?: number;
+	} = $props();
 
 	let href = $derived(safeExternalUrl(booth.url));
 	let logo = $derived.by(() => {
@@ -44,6 +54,7 @@
 </script>
 
 <section
+	bind:clientHeight={height}
 	aria-label={tv(locale, 'venueMap.booth.number', { number: booth.number })}
 	class="absolute inset-x-3 bottom-3 rounded-2xl border border-zinc-900/[0.08] bg-white/95 p-4 shadow-lg backdrop-blur sm:top-3 sm:right-auto sm:bottom-auto sm:w-80 dark:border-white/[0.1] dark:bg-zinc-900/95"
 >

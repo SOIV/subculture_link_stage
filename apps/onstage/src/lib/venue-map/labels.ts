@@ -110,6 +110,15 @@ export function textEm(text: string): number {
 
 const BREAK = /[\s/·・:：,、]/;
 
+// 영어 등 로마자 단어 글자. 이런 단어는 중간에서 줄을 바꾸지 않고, 한 줄보다 길면 …로 줄인다(오너 결정
+// 2026-12-03 — 'Fictiona / l Studio'처럼 끊기면 읽기 어렵다). 한글·일본어는 글자 사이에서 바꿔도 된다.
+const LATIN = /[\p{Script=Latin}\p{N}'’&.-]/u;
+
+/** at 앞뒤 글자가 둘 다 로마자 단어 글자면(단어 한가운데) true. */
+function insideLatinWord(chars: string[], at: number): boolean {
+	return at > 0 && at < chars.length && LATIN.test(chars[at - 1]) && LATIN.test(chars[at]);
+}
+
 /** 이름을 두 줄로 — 띄어쓰기·'/'·'·'·':' 중 폭이 가장 고르게 나뉘는 곳, 없으면 글자 폭 가운데. */
 export function splitTwoLines(text: string): [string, string] | null {
 	const chars = [...text.trim()];
@@ -146,6 +155,8 @@ export function splitTwoLines(text: string): [string, string] | null {
 				break;
 			}
 		}
+		// 끊을 곳이 영어 단어 한가운데면 나누지 않는다(한 줄로 두고 …로 줄인다).
+		if (insideLatinWord(chars, at)) return null;
 		lines = [chars.slice(0, at).join(''), chars.slice(at).join('')];
 	}
 	return lines[0] && lines[1] ? lines : null;
@@ -169,6 +180,20 @@ export function fillLine(text: string, maxEm: number): [string, string] {
 		}
 	}
 	if (cut === 0) cut = Math.max(end, 1);
+	if (insideLatinWord(chars, cut)) {
+		// 영어 단어 한가운데 — 그 단어 앞에서 끊는다. 첫 단어부터 한 줄보다 길면 그 단어를 …로 줄인다.
+		let start = cut;
+		while (start > 0 && LATIN.test(chars[start - 1])) start -= 1;
+		if (start > 0) cut = start;
+		else {
+			let wordEnd = cut;
+			while (wordEnd < chars.length && LATIN.test(chars[wordEnd])) wordEnd += 1;
+			return [
+				fitLabel(chars.slice(0, wordEnd).join(''), maxEm, 1),
+				chars.slice(wordEnd).join('').trim()
+			];
+		}
+	}
 	return [chars.slice(0, cut).join('').trim(), chars.slice(cut).join('').trim()];
 }
 

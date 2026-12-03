@@ -22,6 +22,7 @@
 		focusView,
 		lerpView,
 		panBy,
+		shapeBounds,
 		scaleLimits,
 		viewBoxOf,
 		zoomAt,
@@ -40,6 +41,7 @@
 		focusRequest = null,
 		fitRect = null,
 		homeRect = null,
+		bottomInset = 0,
 		onreset,
 		onselect,
 		overlay,
@@ -66,6 +68,11 @@
 		fitRect?: MapRect | null;
 		/** 전체 보기 버튼이 돌아갈 범위(층이 여럿이면 지금 층). null이면 지도 전체. */
 		homeRect?: MapRect | null;
+		/**
+		 * 지도 아래쪽을 덮는 부스 카드 높이(px, 휴대폰). 고른 부스가 카드에 가리면 카드 위 보이는 칸 가운데로
+		 * 비켜 맞춘다(오너 결정 2026-12-03).
+		 */
+		bottomInset?: number;
 		/** 전체 보기 버튼을 눌렀을 때(홀 칩을 '전체'로 되돌리게 — 그러면 fitRect가 homeRect가 된다). */
 		onreset?: () => void;
 		onselect: (id: string | null) => void;
@@ -118,7 +125,7 @@
 				if (fittedFor !== target) touched = false;
 				fittedFor = target;
 				// 홀 칩을 고르면 칸 높이도 바뀐다 — 옛 크기로 돌던 옮기기 애니메이션을 멈추고 새 크기로 맞춘다.
-				cancelAnimationFrame(frame);
+				stopAnimation();
 				view = clampView(fitView(fitRect ?? target, size), target, scaleLimits(target, size));
 				return;
 			}
@@ -149,18 +156,25 @@
 
 	// --- 움직임(부스로 옮기기·버튼 확대) ------------------------------------------------------------
 	let frame = 0;
+	// 지금 옮겨 가는 곳(애니메이션 중일 때만). 카드 비켜 맞추기가 도착 지점을 기준으로 계산한다.
+	let animTarget: MapView | null = null;
+	function stopAnimation() {
+		cancelAnimationFrame(frame);
+		animTarget = null;
+	}
 	function prefersReducedMotion() {
 		return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	}
-	function animateTo(target: MapView) {
+	function animateTo(target: MapView, bounds: MapRect = content) {
 		touched = true;
-		cancelAnimationFrame(frame);
+		stopAnimation();
 		const from = view;
-		const to = clampView(target, content, limits);
+		const to = clampView(target, bounds, limits);
 		if (!from || prefersReducedMotion()) {
 			view = to;
 			return;
 		}
+		animTarget = to;
 		const start = performance.now();
 		const duration = 240;
 		const step = (now: number) => {
@@ -169,6 +183,7 @@
 			const eased = 1 - Math.pow(1 - progress, 3);
 			view = lerpView(from, to, eased);
 			if (progress < 1) frame = requestAnimationFrame(step);
+			else animTarget = null;
 		};
 		frame = requestAnimationFrame(step);
 	}
@@ -181,7 +196,36 @@
 		untrack(() => {
 			handledFocusSeq = request.seq;
 			if (!view || width === 0) return;
-			animateTo(focusView(view, request.rect, screen, limits));
+			const target = focusView(view, request.rect, screen, limits);
+			// 휴대폰에서 부스 카드가 아래를 덮으면 카드 위 보이는 칸 가운데로.
+			const inset = selectedId ? bottomInset : 0;
+			if (inset > 0) {
+				animateTo(
+					{ ...target, cy: target.cy + inset / 2 / target.scale },
+					{ ...content, height: content.height + inset / target.scale }
+				);
+			} else animateTo(target);
+		});
+	});
+
+	// 휴대폰: 고른 부스가 아래 카드에 가리면(카드가 처음 뜨거나 높이가 바뀔 때도) 지도를 위로 비켜 부스를
+	// 카드 위 보이는 칸 가운데에 둔다. 배율은 그대로. 지도 아래 끝 부스도 올라오게 가운데 점 한계를 늘린다.
+	$effect(() => {
+		const id = selectedId;
+		const inset = bottomInset;
+		untrack(() => {
+			if (!id || inset <= 0 || !view || height === 0) return;
+			const booth = booths.find((item) => item.id === id);
+			if (!booth) return;
+			const base = animTarget ?? view;
+			const rect = shapeBounds(booth.shape);
+			const bottom = (rect.y + rect.height - base.cy) * base.scale + height / 2;
+			const visible = height - inset;
+			// 카드에 가리거나 카드 바로 위에 붙어 있으면(16px 안쪽) 옮긴다.
+			if (bottom <= visible - 16) return;
+			const centerY = rect.y + rect.height / 2;
+			const cy = centerY - (visible / 2 - height / 2) / base.scale;
+			animateTo({ ...base, cy }, { ...content, height: content.height + inset / base.scale });
 		});
 	});
 
@@ -220,7 +264,7 @@
 		if (event.pointerType === 'mouse' && event.button !== 0) return;
 		// 겹쳐 놓은 부스 카드·버튼은 지도 조작이 아니다.
 		if ((event.target as Element).closest('[data-map-ui]')) return;
-		cancelAnimationFrame(frame);
+		stopAnimation();
 		const point = localPoint(event);
 		pointers.set(event.pointerId, point);
 		container!.setPointerCapture(event.pointerId);
@@ -322,7 +366,7 @@
 		const onwheel = (event: WheelEvent) => {
 			if (!view) return;
 			event.preventDefault();
-			cancelAnimationFrame(frame);
+			stopAnimation();
 			const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height : 1;
 			const factor = Math.exp((-event.deltaY * unit) / (event.ctrlKey ? 100 : 500));
 			setView(zoomAt(view, screen, factor, localPoint(event), limits));

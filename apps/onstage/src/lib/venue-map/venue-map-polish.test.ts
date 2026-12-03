@@ -204,7 +204,9 @@ describe('부스 라벨 규칙(확대 배율 기준, 1단계 2026-12-03)', () =>
 	it('두 줄 나누기는 띄어쓰기·구분 기호에서 고르게', () => {
 		expect(splitTwoLines('소녀전선 : 블루코버넌트')).toEqual(['소녀전선 :', '블루코버넌트']);
 		expect(splitTwoLines('세가/아틀러스')).toEqual(['세가/', '아틀러스']);
-		expect(splitTwoLines('hololive')).toEqual(['holo', 'live']);
+		// 영어 한 단어는 가운데서 나누지 않는다(한 줄로 두고 …), 한글은 가운데서 나눌 수 있다.
+		expect(splitTwoLines('hololive')).toBeNull();
+		expect(splitTwoLines('대원미디어')).toEqual(['대원미', '디어']);
 		expect(textEm('가a')).toBeCloseTo(1.6);
 	});
 
@@ -214,6 +216,33 @@ describe('부스 라벨 규칙(확대 배율 기준, 1단계 2026-12-03)', () =>
 		const last = label.name!.lines.at(-1)!;
 		const bottom = last.y + label.name!.size * 0.6;
 		expect((top + bottom) / 2).toBeCloseTo(5);
+	});
+});
+
+describe('긴 영어 단어는 중간 줄바꿈 대신 …', () => {
+	const center: [number, number] = [0, 0];
+	const texts = (label: ReturnType<typeof layoutBoothLabel>) =>
+		label?.name?.lines.map((line) => line.text) ?? [];
+
+	it("칸보다 넓은 영어 단어는 그 줄에서 …로 줄이고, 다음 단어는 다음 줄('Fictiona / l Studio' 대신)", () => {
+		// 10m 부스, 배율 8 → 이름 칸 약 5.4em: 'Fictional'(9글자, 5.4em 넘음)은 한 줄에 다 안 들어간다.
+		const lines = texts(layoutBoothLabel('B2', 'Fictionalization Studio', 10, 10, center, 8));
+		expect(lines).toHaveLength(2);
+		expect(lines[0].endsWith('…')).toBe(true);
+		expect(lines[0].startsWith('Fiction')).toBe(true);
+		expect(lines[1]).toBe('Studio');
+	});
+
+	it('영어 한 단어뿐이면 한 줄 …', () => {
+		const lines = texts(layoutBoothLabel('B2', 'Supercalifragilistic', 10, 10, center, 8));
+		expect(lines).toHaveLength(1);
+		expect(lines[0].endsWith('…')).toBe(true);
+	});
+
+	it('여러 단어는 단어 앞에서 끊는다', () => {
+		const lines = texts(layoutBoothLabel('B5', 'Mock Interactive Games', 10, 10, center, 8));
+		for (const line of lines) expect(line.replace('…', '')).toMatch(/^[A-Za-z ]+$/);
+		expect(lines[0]).toBe('Mock');
 	});
 });
 

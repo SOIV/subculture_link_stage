@@ -170,6 +170,8 @@
 	// 휴대폰 세로(좁은 화면): 지도 칸 높이를 보여 줄 범위(전체 또는 고른 홀)의 비율에 맞춘다(오너 결정 B1 —
 	// 가로로 긴 지도를 세로로 긴 칸에 넣어 위아래가 비던 문제). 최소 240px, 최대 화면 높이의 75%.
 	let narrow = $state(false);
+	// 휴대폰에서 지도 아래를 덮는 부스 카드 높이(px).
+	let cardHeight = $state(0);
 	let landscapePhone = $state(false);
 	let viewportHeight = $state(0);
 	let frameWidth = $state(0);
@@ -531,6 +533,7 @@
 						{focusRequest}
 						{fitRect}
 						homeRect={floorRect}
+						bottomInset={narrow && selected ? cardHeight + 12 : 0}
 						onreset={() => (hallKey = null)}
 						onselect={(id) => {
 							selectedId = id;
@@ -542,7 +545,12 @@
 					>
 						{#snippet overlay()}
 							{#if selected}
-								<BoothCard {locale} booth={selected} onclose={() => (selectedId = null)} />
+								<BoothCard
+									{locale}
+									booth={selected}
+									bind:height={cardHeight}
+									onclose={() => (selectedId = null)}
+								/>
 							{/if}
 						{/snippet}
 					</VenueMapViewer>
