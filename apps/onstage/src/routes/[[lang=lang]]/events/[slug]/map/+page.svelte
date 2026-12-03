@@ -231,7 +231,23 @@
 		hallKey = null;
 	});
 
+	// 홀 칩을 고른 채 다른 홀의 부스·무대로 옮기면 칩도 그 홀로 바꾼다(어느 홀에도 없으면 '전체').
+	// '전체'를 보고 있었으면 그대로 둔다. 가운데 점이 홀 사각 범위 안에 있는지로 본다.
+	function hallAt(rect: MapRect): string | null {
+		const x = rect.x + rect.width / 2;
+		const y = rect.y + rect.height / 2;
+		const hall = halls.find(
+			(item) =>
+				x >= item.rect.x &&
+				x <= item.rect.x + item.rect.width &&
+				y >= item.rect.y &&
+				y <= item.rect.y + item.rect.height
+		);
+		return hall?.key ?? null;
+	}
+
 	function focusOn(rect: MapRect) {
+		if (hallKey !== null) hallKey = hallAt(rect);
 		focusRequest = { rect, seq: (focusRequest?.seq ?? 0) + 1 };
 		resultsOpen = false;
 		mode = 'map';

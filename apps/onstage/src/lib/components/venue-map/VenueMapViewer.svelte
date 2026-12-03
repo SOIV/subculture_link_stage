@@ -128,6 +128,8 @@
 
 	// 홀 칩으로 기본 범위가 바뀌면 그 범위로 옮긴다(움직이지 않은 것으로 쳐서 칸 높이가 바뀌면 다시 맞춘다).
 	let lastFitRect: MapRect | null | undefined = undefined;
+	// 마지막으로 처리한 focusRequest.seq.
+	let handledFocusSeq = -1;
 	$effect(() => {
 		const rect = fitRect;
 		untrack(() => {
@@ -137,6 +139,9 @@
 			}
 			if (rect === lastFitRect) return;
 			lastFitRect = rect;
+			// 부스·무대로 옮기면서 칩이 바뀐 것이면(같은 순간에 새 focusRequest) 홀 전체로 옮기지 않는다 —
+			// 바로 아래 효과가 그 부스로 옮긴다.
+			if (focusRequest && focusRequest.seq !== handledFocusSeq) return;
 			animateTo(fitView(rect ?? content, screen));
 			touched = false;
 		});
@@ -174,6 +179,7 @@
 		const request = focusRequest;
 		if (!request) return;
 		untrack(() => {
+			handledFocusSeq = request.seq;
 			if (!view || width === 0) return;
 			animateTo(focusView(view, request.rect, screen, limits));
 		});
