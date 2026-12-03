@@ -53,7 +53,8 @@
 		selectedId = null,
 		matchIds = null,
 		tappableIds = null,
-		selectedFeatureId = null
+		selectedFeatureId = null,
+		reference = []
 	}: {
 		locale: Locale;
 		features: VenueMapFeature[];
@@ -67,6 +68,8 @@
 		tappableIds?: ReadonlySet<string> | null;
 		/** 지금 고른 시설(아이콘에 고리를 두른다). */
 		selectedFeatureId?: string | null;
+		/** 위층에서 흐리게 겹쳐 보일 아래층 홀(참고 윤곽). */
+		reference?: VenueMapFeature[];
 	} = $props();
 
 	// 건물 밖 빗금 무늬 id(페이지에 지도가 둘이어도 겹치지 않게).
@@ -109,25 +112,66 @@
 		return { width: box.width * 0.8, height: box.height * 0.8 };
 	}
 
-	// 홀 이름: 늘 13px, 홀 윗변 바로 바깥(홀 안에 두면 부스·무대와 겹친다). 5A·5B홀도 사전대로.
+	// 홀 이름: 큰 홀은 늘 13px로 홀 윗변 바로 바깥(홀 안에 두면 부스·무대와 겹친다). 5A·5B홀도 사전대로.
+	// 회의실(202호 등)처럼 작은 방(짧은 변 40m 미만)은 줄지어 붙어 있어 바깥 글자가 겹치므로 방 **안** 가운데에.
 	const HALL_PX = 13;
+	const SMALL_ROOM_M = 40;
 	let hallLabels = $derived(
 		styled.flatMap(({ feature }) => {
 			if (knownFeatureKind(feature.kind) !== 'HALL' || !feature.label || scale <= 0) return [];
 			const box = shapeBounds(feature.shape);
+			const text = localizeHallName(locale, feature.label) ?? feature.label;
+			if (Math.min(box.width, box.height) < SMALL_ROOM_M && feature.shape.type !== 'line') {
+				const inner = innerSize(feature.shape);
+				const layout = layoutZoneLabel(text, inner.width, inner.height, scale);
+				if (!layout || layout.size * scale < 8) return [];
+				const [x, cy] = shapeCenter(feature.shape);
+				const lineH = layout.size * 1.2;
+				const top = cy - (lineH * layout.lines.length) / 2;
+				return [
+					{
+						id: feature.id,
+						inside: true,
+						size: layout.size,
+						x,
+						lines: layout.lines.map((line, index) => ({
+							text: line,
+							y: top + lineH * (index + 0.5)
+						}))
+					}
+				];
+			}
 			const size = Math.min(HALL_PX / scale, box.height * 0.08);
 			const pad = 6 / scale;
-			const text = localizeHallName(locale, feature.label) ?? feature.label;
 			return [
 				{
 					id: feature.id,
-					text: fitLabel(text, box.width - pad * 2, size),
+					inside: false,
 					size,
 					x: box.x + pad,
-					y: box.y - 4 / scale - size * 0.5
+					lines: [
+						{
+							text: fitLabel(text, box.width - pad * 2, size),
+							y: box.y - 4 / scale - size * 0.5
+						}
+					]
 				}
 			];
 		})
+	);
+
+	// 위층에서 참고로 보이는 아래층(첫 층) 홀 윤곽 — 흐린 점선과 흐린 이름. 누를 수 없고 목록·검색에 없다.
+	let referenceLabels = $derived(
+		scale <= 0
+			? []
+			: reference.flatMap((feature) => {
+					if (!feature.label) return [];
+					const box = shapeBounds(feature.shape);
+					const size = Math.min(12 / scale, box.height * 0.1);
+					const text = localizeHallName(locale, feature.label) ?? feature.label;
+					const [x, y] = shapeCenter(feature.shape);
+					return [{ id: feature.id, x, y, size, text: fitLabel(text, box.width * 0.9, size) }];
+				})
 	);
 
 	// 무대·구역 이름: 늘 구역 안에, 안 들어가면 글자를 줄이거나 두 줄로(layoutZoneLabel). 숨기지 않는다.
@@ -251,6 +295,38 @@
 			</pattern>
 		</defs>
 	{/if}
+	{#each reference as feature (feature.id)}
+		{@const shape = feature.shape}
+		<g
+			class="pointer-events-none fill-none stroke-zinc-400/70 [stroke-dasharray:6_4] dark:stroke-zinc-600"
+			data-reference
+		>
+			{#if shape.type === 'rect'}
+				<rect
+					x={shape.x}
+					y={shape.y}
+					width={shape.width}
+					height={shape.height}
+					transform={rectTransform(shape)}
+					vector-effect="non-scaling-stroke"
+				/>
+			{:else if shape.type === 'polygon'}
+				<polygon points={pointsAttr(shape.points)} vector-effect="non-scaling-stroke" />
+			{/if}
+		</g>
+	{/each}
+	{#each referenceLabels as item (item.id)}
+		<text
+			x={item.x}
+			y={item.y}
+			font-size={item.size}
+			text-anchor="middle"
+			dominant-baseline="central"
+			class="pointer-events-none fill-zinc-400/80 font-semibold dark:fill-zinc-500"
+			>{item.text}</text
+		>
+	{/each}
+
 	{#each styled as { feature, className, tone } (feature.id)}
 		{@const kind = knownFeatureKind(feature.kind)}
 		{@const shape = feature.shape}
@@ -440,16 +516,21 @@
 	{/each}
 
 	{#each hallLabels as hall (hall.id)}
-		<text
-			x={hall.x}
-			y={hall.y}
-			font-size={hall.size}
-			dominant-baseline="central"
-			paint-order="stroke"
-			stroke-width={3 / scale}
-			stroke-linejoin="round"
-			class="pointer-events-none fill-zinc-500 stroke-zinc-50 font-semibold dark:fill-zinc-400 dark:stroke-zinc-950"
-			>{hall.text}</text
-		>
+		{#each hall.lines as line, lineIndex (lineIndex)}
+			<text
+				x={hall.x}
+				y={line.y}
+				font-size={hall.size}
+				text-anchor={hall.inside ? 'middle' : 'start'}
+				dominant-baseline="central"
+				paint-order="stroke"
+				stroke-width={3 / scale}
+				stroke-linejoin="round"
+				class="pointer-events-none font-semibold {hall.inside
+					? 'fill-zinc-600 stroke-zinc-100 dark:fill-zinc-300 dark:stroke-zinc-900'
+					: 'fill-zinc-500 stroke-zinc-50 dark:fill-zinc-400 dark:stroke-zinc-950'}"
+				>{line.text}</text
+			>
+		{/each}
 	{/each}
 </g>

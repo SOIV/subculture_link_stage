@@ -20,7 +20,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import { localeHref, t, tv } from '$lib/i18n';
 	import { safeExternalUrl } from '$lib/url';
-	import { contentBounds, shapeBounds } from '$lib/venue-map/geometry';
+	import { contentBounds, shapeBounds, unionRects } from '$lib/venue-map/geometry';
 	import {
 		connectedFloors,
 		eventFloors,
@@ -141,8 +141,14 @@
 	// 로비·통로·건물 밖은 칩에 넣지 않는다(2단계 판단 — 길고 가는 구역이라 꽉 차게 맞추면 띠만 보이고,
 	// 부스가 없어 바로 갈 일이 적다. 이동·축소로 본다).
 	const hallCollator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+	// 행사가 없는 층(회의실만 있는 위층)은 칩을 두지 않는다 — 방이 많아 칩만 길어진다. 부스·무대가 하나도 없는
+	// 지도는 예전처럼 홀 전부.
+	const isEventItem = (feature: VenueMapFeature) =>
+		['STAGE', 'AREA'].includes(knownFeatureKind(feature.kind));
+	let floorHasEvent = $derived(floorBooths.length > 0 || floorFeatures.some(isEventItem));
+	let mapHasEvent = $derived(booths.length > 0 || features.some(isEventItem));
 	let halls = $derived(
-		hallsInUse(floorFeatures, floorBooths)
+		(floorHasEvent || !mapHasEvent ? hallsInUse(floorFeatures, floorBooths) : [])
 			.filter((feature) => feature.label)
 			.map((feature) => ({
 				key: feature.id,
@@ -155,7 +161,26 @@
 	let hallKey = $state<string | null>(null);
 	// 처음 화면·처음 화면 버튼·층 바꿀 때 맞출 범위 — 행사 홀 중심(API focus가 있으면 그것,
 	// $lib/venue-map/floors.ts). 로비·통로·건물 밖은 이동·축소하면 보인다.
-	let floorRect = $derived<MapRect | null>(map ? homeRect(map, currentFloor, firstFloor) : null);
+	// 위층에서 흐리게 겹쳐 보일 첫 층 홀 윤곽(어디쯤인지 감 잡기용). 목록·검색·칩에는 쓰지 않는다.
+	let referenceHalls = $derived(
+		allFloors.length > 1 && currentFloor !== firstFloor
+			? features.filter(
+					(feature) =>
+						knownFeatureKind(feature.kind) === 'HALL' &&
+						(feature.floorKey ?? firstFloor) === firstFloor
+				)
+			: []
+	);
+	// 행사가 없는 위층은 그 층 전체 + 아래층 홀 윤곽까지(어디쯤인지 보이게).
+	let floorRect = $derived.by<MapRect | null>(() => {
+		if (!map) return null;
+		if (referenceHalls.length > 0 && !floorHasEvent) {
+			return unionRects(
+				[...floorFeatures, ...referenceHalls].map((item) => shapeBounds(item.shape))
+			);
+		}
+		return homeRect(map, currentFloor, firstFloor);
+	});
 	let fitRect = $derived<MapRect | null>(
 		halls.find((hall) => hall.key === hallKey)?.rect ?? floorRect
 	);
@@ -697,6 +722,7 @@
 		{tappableIds}
 		{selectedFeatureId}
 		onselectfeature={selectFeature}
+		reference={referenceHalls}
 		cooperative={!fullscreen && !app}
 		{fullscreen}
 		onfullscreen={() => (fullscreen = !fullscreen)}

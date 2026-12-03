@@ -49,6 +49,7 @@
 		tappableIds = null,
 		selectedFeatureId = null,
 		onselectfeature,
+		reference = [],
 		overlay,
 		cooperative = false,
 		fullscreen = false,
@@ -88,6 +89,8 @@
 		selectedFeatureId?: string | null;
 		/** 누를 수 있는 시설을 눌렀을 때. */
 		onselectfeature?: (id: string) => void;
+		/** 위층에서 흐리게 겹쳐 보일 아래층 홀(참고 윤곽, 누를 수 없음). */
+		reference?: VenueMapFeature[];
 		/** 지도 위에 겹쳐 놓을 것(부스 카드). */
 		overlay?: Snippet;
 		/** 터치에서 한 손가락은 페이지 스크롤, 두 손가락은 지도(페이지 안에 놓인 지도). */
@@ -491,6 +494,7 @@
 				{matchIds}
 				{tappableIds}
 				{selectedFeatureId}
+				{reference}
 			/>
 		</svg>
 	{/if}
