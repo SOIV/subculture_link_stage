@@ -6,7 +6,13 @@
 //   범례에 넣지 않고 지도 위 이름과 색으로만 구분한다(오너 결정 2026-12-03).
 //   같은 group(예: 'red-stage')의 객석·스탠딩 구역은 그 무대 색을 옅게 + 점선.
 // - 노랑(amber)은 검색에 맞는 부스, 진한 보라(violet-600)는 고른 부스 표시에만 쓴다.
-import { knownFeatureKind, type ColorHint, type FeatureKind, type VenueMapFeature } from './types';
+import {
+	knownFeatureKind,
+	type ColorHint,
+	type FeatureKind,
+	type OutsideZoneKind,
+	type VenueMapFeature
+} from './types';
 
 /** 행사 쪽(무대·구역·선) 종류 — colorHint를 따른다. 나머지 시설은 종류별 고정 색. */
 function isEventKind(kind: FeatureKind): boolean {
@@ -57,6 +63,12 @@ const FACILITY_SHAPE =
 	'fill-zinc-300/50 stroke-zinc-400/70 dark:fill-zinc-700/50 dark:stroke-zinc-600';
 export const FEATURE_CLASS: Record<FeatureKind, string> = {
 	HALL: 'fill-zinc-100 stroke-zinc-300 dark:fill-zinc-900 dark:stroke-zinc-700',
+	// 홀 바깥(2단계): 로비 = 옅은 베이지, 뒤쪽 통로 = 옅은 청회색, 건물 밖 = 옅은 초록 + 빗금(VenueMapShapes가
+	// 빗금 무늬를 위에 한 번 더 덮는다). 셋 다 홀보다 흐려서 행사 홀이 먼저 보인다.
+	LOBBY: 'fill-amber-50 stroke-amber-200 dark:fill-amber-950/30 dark:stroke-amber-900/60',
+	CORRIDOR: 'fill-slate-300/40 stroke-slate-300 dark:fill-slate-800/40 dark:stroke-slate-700',
+	OUTDOOR:
+		'fill-emerald-50/80 stroke-emerald-200 dark:fill-emerald-950/30 dark:stroke-emerald-900/60',
 	AREA: 'fill-zinc-200/60 stroke-zinc-400 [stroke-dasharray:4_3] dark:fill-zinc-800/60 dark:stroke-zinc-500',
 	WALL: 'fill-none stroke-zinc-500 dark:stroke-zinc-400',
 	PILLAR: 'fill-zinc-400 stroke-none dark:fill-zinc-600',
@@ -120,3 +132,13 @@ export const STAGE_TEXT_CLASS: Record<ColorHint, string> = {
 	purple: 'fill-violet-700 dark:fill-violet-300',
 	gray: 'fill-zinc-700 dark:fill-zinc-300'
 };
+
+/** 홀 바깥 구역 이름 글자 색(옅게 — 홀·부스 글자보다 눈에 덜 띄게). */
+export const OUTSIDE_ZONE_TEXT_CLASS: Record<OutsideZoneKind, string> = {
+	LOBBY: 'fill-amber-800/70 dark:fill-amber-200/60',
+	CORRIDOR: 'fill-slate-500 dark:fill-slate-400',
+	OUTDOOR: 'fill-emerald-800/70 dark:fill-emerald-300/60'
+};
+
+/** 건물 밖 빗금 선 색. */
+export const OUTDOOR_HATCH_CLASS = 'stroke-emerald-300/70 dark:stroke-emerald-800/70';

@@ -3,7 +3,13 @@
 // (외부 아이콘 글꼴·이미지를 받지 않는다). 무대·행사 구역은 아이콘·범례가 없다 — 지도 위 이름과 색으로 구분.
 // 시설 종류(kind)는 API 계약을 따른다: ENTRANCE는 건물 출입구, GATE는 행사 입장 게이트, TOILET은 남녀 모두·구분
 // 모름, TOILET_MALE·TOILET_FEMALE·TOILET_UNISEX는 따로, NURSING_ROOM은 수유실, LOCKER는 물품보관소.
-import { knownFeatureKind, type VenueMapFeature } from './types';
+import {
+	isOutsideZone,
+	knownFeatureKind,
+	OUTSIDE_ZONE_KINDS,
+	type OutsideZoneKind,
+	type VenueMapFeature
+} from './types';
 
 export type FacilityIcon =
 	| 'entrance'
@@ -199,4 +205,14 @@ export function legendIcons(
 		if (icon) present.add(icon);
 	}
 	return FACILITY_ICON_ORDER.filter((icon) => present.has(icon));
+}
+
+/** 범례에 넣을 홀 바깥 구역(로비·뒤쪽 통로·건물 밖) — 이 지도에 있는 것만, 정해진 순서. */
+export function legendZones(features: readonly VenueMapFeature[]): OutsideZoneKind[] {
+	const present = new Set<OutsideZoneKind>();
+	for (const feature of features) {
+		const kind = knownFeatureKind(feature.kind);
+		if (isOutsideZone(kind) && feature.shape.type !== 'line') present.add(kind);
+	}
+	return OUTSIDE_ZONE_KINDS.filter((kind) => present.has(kind));
 }

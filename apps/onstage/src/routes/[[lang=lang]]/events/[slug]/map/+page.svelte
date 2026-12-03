@@ -21,6 +21,14 @@
 	import { localeHref, t, tv } from '$lib/i18n';
 	import { safeExternalUrl } from '$lib/url';
 	import { contentBounds, shapeBounds } from '$lib/venue-map/geometry';
+	import {
+		connectedFloors,
+		eventFloors,
+		hallsInUse,
+		homeRect,
+		isConnector,
+		startFloor
+	} from '$lib/venue-map/floors';
 	import { NO_INSETS, type Insets } from '$lib/venue-map/insets';
 	import { localizeHallName } from '$lib/venue-map/labels';
 	import {
@@ -42,6 +50,7 @@
 		type VenueMapFeature
 	} from '$lib/venue-map/types';
 	import BoothCard from '$lib/components/venue-map/BoothCard.svelte';
+	import ConnectorCard from '$lib/components/venue-map/ConnectorCard.svelte';
 	import VenueMapLegend from '$lib/components/venue-map/VenueMapLegend.svelte';
 	import VenueMapLegendToggle from '$lib/components/venue-map/VenueMapLegendToggle.svelte';
 	import VenueMapSheet, { type SheetSnap } from '$lib/components/venue-map/VenueMapSheet.svelte';
@@ -64,12 +73,18 @@
 	let eventHref = $derived(localeHref(locale, `/events/${event.slug}`));
 
 	// --- 층 ---------------------------------------------------------------------------------------
-	// floors가 없거나 하나면 버튼을 숨기고 모든 시설·부스를 한 층으로 그린다. floorKey가 없는 것은 첫 층.
-	let floors = $derived(map?.floors ?? []);
-	let firstFloor = $derived(floors[0]?.key ?? null);
+	// floors가 없으면 모든 시설·부스를 한 층으로 그린다. floorKey가 없는 것은 첫 층. 층 버튼은 첫 층(입구 층)과
+	// 행사가 쓰는 층만, 둘 이상일 때(장소 기본 지도에 2F·3F가 있어도 행사가 1층만 쓰면 버튼 없음 — 2단계).
+	let allFloors = $derived(map?.floors ?? []);
+	let floors = $derived(map ? eventFloors(map) : []);
+	let firstFloor = $derived(allFloors[0]?.key ?? null);
 	let floorChoice = $state<string | null>(null);
 	let currentFloor = $derived(
-		floors.some((floor) => floor.key === floorChoice) ? floorChoice : firstFloor
+		floors.some((floor) => floor.key === floorChoice)
+			? floorChoice
+			: map
+				? startFloor(map, floors)
+				: firstFloor
 	);
 	let floorFeatures = $derived(features.filter((item) => onFloor(item, currentFloor, firstFloor)));
 	let floorBooths = $derived(booths.filter((item) => onFloor(item, currentFloor, firstFloor)));
@@ -78,15 +93,57 @@
 		if (key && key !== currentFloor) {
 			floorChoice = key;
 			hallKey = null;
+			selectedFeatureId = null;
 		}
 	}
 
+	// --- 층을 잇는 시설(계단·에스컬레이터·엘리베이터) --------------------------------------------------
+	// 층이 둘 이상인 지도에서만 누를 수 있다. 누르면 카드에 이어지는 층과 그 층 보기 버튼.
+	let selectedFeatureId = $state<string | null>(null);
+	let tappableIds = $derived(
+		allFloors.length > 1
+			? new Set(floorFeatures.filter(isConnector).map((feature) => feature.id))
+			: null
+	);
+	let selectedFeature = $derived(
+		(tappableIds && floorFeatures.find((feature) => feature.id === selectedFeatureId)) || null
+	);
+	let connected = $derived(
+		selectedFeature ? connectedFloors(selectedFeature, features, allFloors) : []
+	);
+	let availableFloors = $derived(new Set(floors.map((floor) => floor.key)));
+	function selectFeature(id: string) {
+		selectedFeatureId = id;
+		selectedId = null;
+		resultsOpen = false;
+		sheetSnap = 'peek';
+	}
+	/** 카드의 'n층 보기' — 그 층으로 바꾸고(자동 맞춤), 그 층의 같은 계단·에스컬레이터를 고른 채로 둔다. */
+	function goFloor(key: string) {
+		const from = selectedFeature;
+		floorChoice = key;
+		hallKey = null;
+		selectedId = null;
+		const fromFloor = from ? (from.floorKey ?? firstFloor) : null;
+		const counterpart = from
+			? features.find(
+					(feature) =>
+						(feature.floorKey ?? firstFloor) === key &&
+						knownFeatureKind(feature.kind) === knownFeatureKind(from.kind) &&
+						connectedFloors(feature, features, allFloors).some((floor) => floor.key === fromFloor)
+				)
+			: undefined;
+		selectedFeatureId = counterpart?.id ?? null;
+	}
+
 	// --- 홀 바로 가기 칩 -----------------------------------------------------------------------------
-	// 지금 층의 이름 있는 홀(5A홀·5B홀처럼 나뉜 홀도 각각). 둘 이상일 때만 칩을 보인다.
+	// 지금 층에서 행사가 쓰는 이름 있는 홀(5A홀·5B홀처럼 나뉜 홀도 각각). 둘 이상일 때만 칩을 보인다.
+	// 로비·통로·건물 밖은 칩에 넣지 않는다(2단계 판단 — 길고 가는 구역이라 꽉 차게 맞추면 띠만 보이고,
+	// 부스가 없어 바로 갈 일이 적다. 이동·축소로 본다).
 	const hallCollator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 	let halls = $derived(
-		floorFeatures
-			.filter((feature) => knownFeatureKind(feature.kind) === 'HALL' && feature.label)
+		hallsInUse(floorFeatures, floorBooths)
+			.filter((feature) => feature.label)
 			.map((feature) => ({
 				key: feature.id,
 				sort: feature.label ?? '',
@@ -96,17 +153,9 @@
 			.sort((a, b) => hallCollator.compare(a.sort, b.sort))
 	);
 	let hallKey = $state<string | null>(null);
-	// 층이 둘 이상이면 그 층에 있는 것만 꽉 차게(2층이 지도 한쪽에만 있을 때 빈 곳이 크게 보이지 않게).
-	let floorRect = $derived.by<MapRect | null>(() => {
-		if (floors.length < 2) return null;
-		const rects = [...floorFeatures, ...floorBooths].map((item) => shapeBounds(item.shape));
-		if (rects.length === 0) return null;
-		const x = Math.min(...rects.map((rect) => rect.x));
-		const y = Math.min(...rects.map((rect) => rect.y));
-		const right = Math.max(...rects.map((rect) => rect.x + rect.width));
-		const bottom = Math.max(...rects.map((rect) => rect.y + rect.height));
-		return { x, y, width: right - x, height: bottom - y };
-	});
+	// 처음 화면·처음 화면 버튼·층 바꿀 때 맞출 범위 — 행사 홀 중심(API focus가 있으면 그것,
+	// $lib/venue-map/floors.ts). 로비·통로·건물 밖은 이동·축소하면 보인다.
+	let floorRect = $derived<MapRect | null>(map ? homeRect(map, currentFloor, firstFloor) : null);
 	let fitRect = $derived<MapRect | null>(
 		halls.find((hall) => hall.key === hallKey)?.rect ?? floorRect
 	);
@@ -131,6 +180,8 @@
 			: null
 	);
 	let selected = $derived(floorBooths.find((booth) => booth.id === selectedId) ?? null);
+	// 지도 위 카드(부스 또는 계단·에스컬레이터)가 떠 있는지.
+	let cardOpen = $derived(selected !== null || selectedFeature !== null);
 	let categories = $derived(map?.categories ?? []);
 	let byCategory = $derived(hasCategories(booths, categories));
 	// 목록 묶음: 공식 분류 순서(분류 없는 부스는 '기타'), 분류가 하나도 없는 지도면 구역(홀) 이름으로.
@@ -209,7 +260,7 @@
 	$effect(() => {
 		if (!fullscreen) return;
 		const onkeydown = (keyEvent: KeyboardEvent) => {
-			if (keyEvent.key === 'Escape' && !selectedId) fullscreen = false;
+			if (keyEvent.key === 'Escape' && !selectedId && !selectedFeatureId) fullscreen = false;
 		};
 		window.addEventListener('keydown', onkeydown);
 		return () => window.removeEventListener('keydown', onkeydown);
@@ -242,11 +293,11 @@
 	let insets = $derived.by<Insets>(() => {
 		if (fullscreen || !app) {
 			// 휴대폰 세로 전체 화면은 카드가 아래를 덮는다.
-			return fullscreen && narrow && selected
+			return fullscreen && narrow && cardOpen
 				? { ...NO_INSETS, bottom: cardHeight + 12 }
 				: NO_INSETS;
 		}
-		const card = selected ? cardHeight + 12 : 0;
+		const card = cardOpen ? cardHeight + 12 : 0;
 		if (landscapePhone) {
 			return {
 				top: chipsTop,
@@ -260,7 +311,11 @@
 	});
 	// 시트를 끌어 올리면 부스 카드를 닫는다(시트와 카드가 겹치지 않게).
 	$effect(() => {
-		if (sheetSnap !== 'peek') untrack(() => (selectedId = null));
+		if (sheetSnap !== 'peek')
+			untrack(() => {
+				selectedId = null;
+				selectedFeatureId = null;
+			});
 	});
 
 	// 다른 회차 지도로 옮겨 가면 고른 부스·검색어·층·홀을 비운다.
@@ -275,6 +330,7 @@
 		fullscreen = false;
 		floorChoice = null;
 		hallKey = null;
+		selectedFeatureId = null;
 		sheetSnap = 'peek';
 	});
 
@@ -305,12 +361,14 @@
 		showFloorOf(booth);
 		focusOn(shapeBounds(booth.shape));
 		selectedId = booth.id;
+		selectedFeatureId = null;
 	}
 
 	function chooseZone(zone: VenueMapFeature) {
 		showFloorOf(zone);
 		focusOn(shapeBounds(zone.shape));
 		selectedId = null;
+		selectedFeatureId = null;
 	}
 
 	function oninput() {
@@ -334,6 +392,7 @@
 
 	function selectOnMap(id: string | null) {
 		selectedId = id;
+		selectedFeatureId = null;
 		resultsOpen = false;
 		if (id) sheetSnap = 'peek';
 	}
@@ -479,6 +538,7 @@
 							floorChoice = floor.key;
 							hallKey = null;
 							selectedId = null;
+							selectedFeatureId = null;
 						}}
 						class="inline-flex h-7 items-center rounded-full px-3 text-sm font-semibold whitespace-nowrap transition-colors {currentFloor ===
 						floor.key
@@ -634,6 +694,9 @@
 		{controlsStyle}
 		onreset={() => (hallKey = null)}
 		onselect={selectOnMap}
+		{tappableIds}
+		{selectedFeatureId}
+		onselectfeature={selectFeature}
 		cooperative={!fullscreen && !app}
 		{fullscreen}
 		onfullscreen={() => (fullscreen = !fullscreen)}
@@ -647,6 +710,19 @@
 					placement={cardPlacement}
 					style={cardStyle}
 					onclose={() => (selectedId = null)}
+				/>
+			{:else if selectedFeature}
+				<ConnectorCard
+					{locale}
+					feature={selectedFeature}
+					current={allFloors.find((floor) => floor.key === currentFloor) ?? null}
+					{connected}
+					available={availableFloors}
+					ongo={goFloor}
+					bind:height={cardHeight}
+					placement={cardPlacement}
+					style={cardStyle}
+					onclose={() => (selectedFeatureId = null)}
 				/>
 			{/if}
 		{/snippet}

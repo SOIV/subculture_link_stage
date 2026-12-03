@@ -36,9 +36,16 @@ export type CircleShape = { type: 'circle'; cx: number; cy: number; r: number };
 export type LineShape = { type: 'line'; points: Point[] };
 export type Shape = RectShape | PolygonShape | CircleShape | LineShape;
 
-/** 시설 종류. 앞으로 늘 수 있어서 모르는 값은 OTHER처럼 그린다. */
+/**
+ * 시설 종류. 앞으로 늘 수 있어서 모르는 값은 OTHER처럼 그린다.
+ * 홀 바깥 구역(2단계 계약, 2026-12-03): LOBBY = 실내 로비·앞쪽 통로, CORRIDOR = 뒤쪽 서비스 통로,
+ * OUTDOOR = 건물 밖(광장·보행로). 게이트는 GATE + label('1A GATE' 등).
+ */
 export type FeatureKind =
 	| 'HALL'
+	| 'LOBBY'
+	| 'CORRIDOR'
+	| 'OUTDOOR'
 	| 'WALL'
 	| 'PILLAR'
 	| 'ENTRANCE'
@@ -60,6 +67,9 @@ export type FeatureKind =
 	| 'OTHER';
 export const FEATURE_KINDS: readonly FeatureKind[] = [
 	'HALL',
+	'LOBBY',
+	'CORRIDOR',
+	'OUTDOOR',
 	'WALL',
 	'PILLAR',
 	'ENTRANCE',
@@ -172,12 +182,25 @@ export type VenueMap = {
 	 * 층이 둘 이상일 때만 화면에 층 고르는 버튼이 생긴다.
 	 */
 	floors?: VenueMapFloor[];
+	/**
+	 * 처음 화면에 맞출 범위(2단계 계약 선택 칸). 없으면 화면이 지금 층의 홀(HALL)·부스로 계산한다 — 로비·바깥은
+	 * 이동·축소하면 보인다. 첫 층에만 쓴다(다른 층은 그 층 홀로 계산).
+	 */
+	focus?: MapRect | null;
 };
 
 export type VenueMapFloor = { key: string; name: { ko: string; en: string; ja: string } };
 
 export function knownFeatureKind(kind: string): FeatureKind {
 	return (FEATURE_KINDS as readonly string[]).includes(kind) ? (kind as FeatureKind) : 'OTHER';
+}
+
+/** 홀 바깥 구역(로비·뒤쪽 통로·건물 밖) 종류. */
+export type OutsideZoneKind = 'LOBBY' | 'CORRIDOR' | 'OUTDOOR';
+export const OUTSIDE_ZONE_KINDS: readonly OutsideZoneKind[] = ['LOBBY', 'CORRIDOR', 'OUTDOOR'];
+
+export function isOutsideZone(kind: FeatureKind): kind is OutsideZoneKind {
+	return kind === 'LOBBY' || kind === 'CORRIDOR' || kind === 'OUTDOOR';
 }
 
 /** 지도(도형)를 그릴 수 있는 상태인지 — READY·UPDATING. */
@@ -260,19 +283,11 @@ export function sanitizeVenueMap(map: VenueMap): VenueMap {
 	const bounds = map.bounds;
 	return {
 		...map,
+		focus: isRect(map.focus) ? map.focus : null,
 		expectedPublishOn: typeof map.expectedPublishOn === 'string' ? map.expectedPublishOn : null,
 		layout: isLayout(map.layout) ? normalizeLayout(map.layout) : null,
 		newLayout: isLayout(map.newLayout) ? normalizeLayout(map.newLayout) : null,
-		bounds:
-			isObject(bounds) &&
-			isNum(bounds.x) &&
-			isNum(bounds.y) &&
-			isNum(bounds.width) &&
-			isNum(bounds.height) &&
-			bounds.width > 0 &&
-			bounds.height > 0
-				? bounds
-				: null,
+		bounds: isRect(bounds) ? bounds : null,
 		features: map.features
 			.filter(
 				(feature) => isObject(feature) && typeof feature.id === 'string' && isShape(feature.shape)
@@ -303,6 +318,18 @@ export function sanitizeVenueMap(map: VenueMap): VenueMap {
 		categories: Array.isArray(map.categories) ? map.categories.filter(isCategory) : [],
 		floors: Array.isArray(map.floors) ? uniqueByKey(map.floors.filter(isFloor)) : []
 	};
+}
+
+function isRect(value: unknown): value is MapRect {
+	return (
+		isObject(value) &&
+		isNum(value.x) &&
+		isNum(value.y) &&
+		isNum(value.width) &&
+		isNum(value.height) &&
+		value.width > 0 &&
+		value.height > 0
+	);
 }
 
 function normalizeLayout(layout: VenueMapLayout): VenueMapLayout {

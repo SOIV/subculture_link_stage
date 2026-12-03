@@ -306,3 +306,16 @@ export function layoutZoneLabel(
 		: 0;
 	return split && two > one * 1.15 ? { lines: split, size: two } : { lines: [value], size: one };
 }
+
+// --- 게이트·홀 바깥 구역(2단계) -------------------------------------------------------------------------
+
+const GATE_SUFFIX = /\s*(?:gate|게이트|ゲート)$/i;
+const GATE_PREFIX = /^(?:gate|게이트|ゲート)\s*/i;
+
+/** 게이트 이름의 짧은 꼴 — '1A GATE' → '1A', 'Gate 2' → '2'. 줄일 수 없으면 그대로. 지도에서 덜 확대했을 때 쓴다. */
+export function gateShortLabel(label: string): string {
+	const text = label.normalize('NFKC').trim();
+	const short = text.replace(GATE_SUFFIX, '').replace(GATE_PREFIX, '').trim();
+	// 번호가 든 짧은 꼴('1A')만 — '입장 게이트' → '입장'처럼 뜻이 흐려지는 것은 그대로 둔다.
+	return short.length <= 4 && /\d/.test(short) ? short : text;
+}

@@ -46,6 +46,9 @@
 		controlsStyle = '',
 		onreset,
 		onselect,
+		tappableIds = null,
+		selectedFeatureId = null,
+		onselectfeature,
 		overlay,
 		cooperative = false,
 		fullscreen = false,
@@ -80,6 +83,11 @@
 		/** 전체 보기 버튼을 눌렀을 때(홀 칩을 '전체'로 되돌리게 — 그러면 fitRect가 homeRect가 된다). */
 		onreset?: () => void;
 		onselect: (id: string | null) => void;
+		/** 누를 수 있는 시설(층을 잇는 계단·에스컬레이터·엘리베이터) id. */
+		tappableIds?: ReadonlySet<string> | null;
+		selectedFeatureId?: string | null;
+		/** 누를 수 있는 시설을 눌렀을 때. */
+		onselectfeature?: (id: string) => void;
 		/** 지도 위에 겹쳐 놓을 것(부스 카드). */
 		overlay?: Snippet;
 		/** 터치에서 한 손가락은 페이지 스크롤, 두 손가락은 지도(페이지 안에 놓인 지도). */
@@ -282,6 +290,7 @@
 		startY: number;
 		moved: boolean;
 		boothId: string | null;
+		featureId: string | null;
 		multi: boolean;
 	} | null = null;
 	let dragging = $state(false);
@@ -301,11 +310,13 @@
 		container!.setPointerCapture(event.pointerId);
 		if (pointers.size === 1) {
 			const booth = (event.target as Element).closest('[data-booth-id]');
+			const feature = (event.target as Element).closest('[data-feature-id]');
 			gesture = {
 				startX: point[0],
 				startY: point[1],
 				moved: false,
 				boothId: booth?.getAttribute('data-booth-id') ?? null,
+				featureId: feature?.getAttribute('data-feature-id') ?? null,
 				multi: false
 			};
 		} else if (gesture) {
@@ -362,7 +373,9 @@
 		pointers.delete(event.pointerId);
 		if (pointers.size > 0) return;
 		if (gesture && !gesture.moved && !gesture.multi && event.type === 'pointerup') {
-			onselect(gesture.boothId);
+			// 아이콘은 부스 위에 그려지므로 시설 아이콘이 먼저다.
+			if (gesture.featureId && onselectfeature) onselectfeature(gesture.featureId);
+			else onselect(gesture.boothId);
 		}
 		gesture = null;
 		dragging = false;
@@ -424,7 +437,7 @@
 			zoomButton(1 / 1.5);
 		} else if (event.key === '0') {
 			resetView();
-		} else if (event.key === 'Escape' && selectedId) {
+		} else if (event.key === 'Escape' && (selectedId || selectedFeatureId)) {
 			onselect(null);
 		} else {
 			return;
@@ -469,7 +482,16 @@
 			aria-hidden="true"
 			font-family="ui-sans-serif, system-ui, sans-serif"
 		>
-			<VenueMapShapes {locale} {features} {booths} scale={labelScale} {selectedId} {matchIds} />
+			<VenueMapShapes
+				{locale}
+				{features}
+				{booths}
+				scale={labelScale}
+				{selectedId}
+				{matchIds}
+				{tappableIds}
+				{selectedFeatureId}
+			/>
 		</svg>
 	{/if}
 

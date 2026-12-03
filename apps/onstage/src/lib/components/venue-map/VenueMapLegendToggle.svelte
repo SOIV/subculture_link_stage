@@ -7,7 +7,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import { t, type Locale } from '$lib/i18n';
 	import { resolveTones } from '$lib/venue-map/colors';
-	import { legendIcons } from '$lib/venue-map/icons';
+	import { legendIcons, legendZones } from '$lib/venue-map/icons';
 	import type { VenueMapFeature } from '$lib/venue-map/types';
 	import VenueMapLegend from './VenueMapLegend.svelte';
 
@@ -25,7 +25,10 @@
 		style?: string;
 	} = $props();
 
-	let any = $derived(legendIcons(features, new Set(resolveTones(features).keys())).length > 0);
+	let any = $derived(
+		legendIcons(features, new Set(resolveTones(features).keys())).length > 0 ||
+			legendZones(features).length > 0
+	);
 	const id = `venue-map-legend-${Math.random().toString(36).slice(2, 8)}`;
 </script>
 

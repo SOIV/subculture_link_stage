@@ -467,6 +467,7 @@ export function demoStatusFromParam(value: string | null): VenueMapStatus | null
 		case 'drawing':
 			return 'DRAWING';
 		case 'ready':
+		case 'outside':
 			return 'READY';
 		case 'updating':
 			return 'UPDATING';

@@ -3,11 +3,15 @@
 	// 픽셀로 보이게 non-scaling-stroke를 쓴다. 글자·아이콘 크기는 화면 확대 수준(scale = 1m가 몇 픽셀인지 —
 	// VenueMapViewer가 넘겨준다)으로 정한다. 규칙은 $lib/venue-map/labels.ts.
 	//
-	// 그리는 순서: 홀·시설 도형 → 부스 → 부스 글자 → 무대·구역 이름 → 시설 아이콘 → 홀 이름.
-	// 시설은 누를 수 없다(pointer-events 없음). 부스는 data-booth-id로 VenueMapViewer가 누른 부스를 찾는다.
+	// 그리는 순서: 홀 바깥 구역(로비·통로·건물 밖) → 홀·시설 도형 → 부스 → 부스 글자 → 무대·구역 이름 →
+	// 홀 바깥 구역 이름 → 시설 아이콘(게이트 이름) → 홀 이름.
+	// 시설은 누를 수 없다(pointer-events 없음) — 계단·에스컬레이터·엘리베이터 아이콘만(tappableIds) 누르면
+	// 이어지는 층을 알려 준다. 부스는 data-booth-id, 그 아이콘은 data-feature-id로 VenueMapViewer가 찾는다.
 	import { t, type Locale } from '$lib/i18n';
 	import {
 		FEATURE_CLASS,
+		OUTDOOR_HATCH_CLASS,
+		OUTSIDE_ZONE_TEXT_CLASS,
 		resolveTones,
 		STAGE_AREA_CLASS,
 		STAGE_CLASS,
@@ -19,11 +23,14 @@
 	import {
 		facilityIconPx,
 		fitLabel,
+		gateShortLabel,
 		layoutBoothLabel,
 		layoutZoneLabel,
-		localizeHallName
+		localizeHallName,
+		textEm
 	} from '$lib/venue-map/labels';
 	import {
+		isOutsideZone,
 		knownFeatureKind,
 		type ColorHint,
 		type Shape,
@@ -38,7 +45,9 @@
 		booths,
 		scale,
 		selectedId = null,
-		matchIds = null
+		matchIds = null,
+		tappableIds = null,
+		selectedFeatureId = null
 	}: {
 		locale: Locale;
 		features: VenueMapFeature[];
@@ -48,7 +57,15 @@
 		selectedId?: string | null;
 		/** 검색 중이면 맞는 부스 id들(나머지는 흐리게), 아니면 null. */
 		matchIds?: ReadonlySet<string> | null;
+		/** 누를 수 있는 시설 아이콘(층을 잇는 계단·에스컬레이터·엘리베이터) id. */
+		tappableIds?: ReadonlySet<string> | null;
+		/** 지금 고른 시설(아이콘에 고리를 두른다). */
+		selectedFeatureId?: string | null;
 	} = $props();
+
+	// 건물 밖 빗금 무늬 id(페이지에 지도가 둘이어도 겹치지 않게).
+	const uid = $props.id();
+	const hatchId = `venue-map-hatch-${uid}`;
 
 	type Styled = {
 		feature: VenueMapFeature;
@@ -60,8 +77,13 @@
 	// 무대·행사 구역은 API colorHint(같은 group끼리 같은 색 — resolveTones), 무대는 진하게·딸린 구역과 선은
 	// 옅게 점선. 건물 시설은 자리만 옅은 회색이고 그 위에 아이콘.
 	let tones = $derived(resolveTones(features));
+	// 홀 바깥 구역은 늘 맨 아래에 — API가 홀보다 뒤에 보내도 홀·시설을 덮지 않게(나머지 순서는 그대로).
+	let ordered = $derived([
+		...features.filter((feature) => isOutsideZone(knownFeatureKind(feature.kind))),
+		...features.filter((feature) => !isOutsideZone(knownFeatureKind(feature.kind)))
+	]);
 	let styled = $derived(
-		features.map((feature): Styled => {
+		ordered.map((feature): Styled => {
 			const kind = knownFeatureKind(feature.kind);
 			const tone = tones.get(feature.id) ?? null;
 			const className = tone
@@ -146,17 +168,101 @@
 		'other'
 	]);
 	const FACILITY_NAME_MIN_SCALE = 5;
+	// 게이트 이름('1A GATE')은 길 찾기에 중요해서 덜 확대해도 짧게('1A') 적는다.
+	const GATE_SHORT_MIN_SCALE = 1.5;
 	const FACILITY_NAME_PX = 11;
 	let iconSize = $derived(scale > 0 ? facilityIconPx(scale) / scale : 0);
 	let facilityIcons = $derived(
 		styled.flatMap(({ feature, icon }) => {
 			if (!icon || scale <= 0) return [];
 			const [x, y] = shapeCenter(feature.shape);
-			const showName =
-				feature.label !== null && NAMED_ICONS.has(icon) && scale >= FACILITY_NAME_MIN_SCALE;
-			return [{ id: feature.id, icon, x, y, name: showName ? feature.label : null }];
+			let name: string | null = null;
+			if (feature.label !== null && NAMED_ICONS.has(icon)) {
+				if (scale >= FACILITY_NAME_MIN_SCALE) name = feature.label;
+				else if (icon === 'gate' && scale >= GATE_SHORT_MIN_SCALE)
+					name = gateShortLabel(feature.label);
+			}
+			return [
+				{
+					id: feature.id,
+					icon,
+					x,
+					y,
+					name,
+					tappable: tappableIds?.has(feature.id) ?? false,
+					selected: feature.id === selectedFeatureId
+				}
+			];
 		})
 	);
+
+	// 홀 바깥 구역 이름(로비·통로·야외): 구역 가운데에 옅게, 10~13px. 세로로 긴 통로는 세로로 적는다.
+	// 확대를 풀어 9px보다 작아지면 숨긴다(홀 이름·부스가 먼저). 홀 이름·시설 아이콘과 겹치면 구역 안에서
+	// 옆으로(세로 글자는 위아래로) 비켜 놓는다 — 비킬 곳이 없으면 가운데 그대로.
+	type Box = { x: number; y: number; width: number; height: number };
+	const overlaps = (a: Box, b: Box) =>
+		a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+	let outsideLabels = $derived.by(() => {
+		if (scale <= 0) return [];
+		const obstacles: Box[] = [
+			...hallLabels.map((hall) => ({
+				x: hall.x,
+				y: hall.y - hall.size * 0.6,
+				width: textEm(hall.text) * hall.size,
+				height: hall.size * 1.2
+			})),
+			...facilityIcons.map((item) => ({
+				x: item.x - iconSize * 0.6,
+				y: item.y - iconSize * 0.6,
+				width: iconSize * 1.2,
+				height: iconSize * 1.2 + (item.name ? (FACILITY_NAME_PX * 1.8) / scale : 0)
+			}))
+		];
+		return styled.flatMap(({ feature }) => {
+			const kind = knownFeatureKind(feature.kind);
+			if (!isOutsideZone(kind) || !feature.label || feature.shape.type === 'line') return [];
+			const box = innerSize(feature.shape);
+			const vertical = box.height > box.width * 1.5;
+			const along = vertical ? box.height : box.width;
+			const across = vertical ? box.width : box.height;
+			const px = Math.min(13, Math.max(10, 8 + scale), (across * 0.7 * scale) / 1.2);
+			if (px < 9) return [];
+			const size = px / scale;
+			const text = fitLabel(feature.label, along * 0.9, size);
+			if (!text) return [];
+			const length = textEm(text) * size;
+			const [cx, cy] = shapeCenter(feature.shape);
+			const boxAt = (offset: number): Box =>
+				vertical
+					? { x: cx - size * 0.6, y: cy + offset - length / 2, width: size * 1.2, height: length }
+					: { x: cx + offset - length / 2, y: cy - size * 0.6, width: length, height: size * 1.2 };
+			// 가운데 → 오른쪽·왼쪽으로 글자 길이의 절반씩, 구역 안에서만.
+			const room = Math.max(0, (along - length) / 2);
+			const step = Math.max(length * 0.5, 1 / scale);
+			let offset = 0;
+			for (let i = 0; i <= 60; i += 1) {
+				const candidate = i === 0 ? 0 : Math.ceil(i / 2) * step * (i % 2 ? 1 : -1);
+				if (Math.abs(candidate) > room) continue;
+				if (!obstacles.some((item) => overlaps(item, boxAt(candidate)))) {
+					offset = candidate;
+					break;
+				}
+			}
+			const x = vertical ? cx : cx + offset;
+			const y = vertical ? cy + offset : cy;
+			return [
+				{
+					id: feature.id,
+					x,
+					y,
+					size,
+					text,
+					rotate: vertical ? -90 : 0,
+					className: OUTSIDE_ZONE_TEXT_CLASS[kind]
+				}
+			];
+		});
+	});
 
 	let boothCenters = $derived(booths.map((booth) => shapeCenter(booth.shape)));
 	let boothLabels = $derived(
@@ -168,6 +274,28 @@
 </script>
 
 <g class="venue-map-shapes">
+	{#if scale > 0}
+		<defs>
+			<!-- 건물 밖 빗금: 화면에서 7px 간격, 45도. -->
+			<pattern
+				id={hatchId}
+				patternUnits="userSpaceOnUse"
+				width={7 / scale}
+				height={7 / scale}
+				patternTransform="rotate(45)"
+			>
+				<line
+					x1="0"
+					y1="0"
+					x2="0"
+					y2={7 / scale}
+					class={OUTDOOR_HATCH_CLASS}
+					stroke-width="1.5"
+					vector-effect="non-scaling-stroke"
+				/>
+			</pattern>
+		</defs>
+	{/if}
 	{#each styled as { feature, className, tone } (feature.id)}
 		{@const kind = knownFeatureKind(feature.kind)}
 		{@const shape = feature.shape}
@@ -196,6 +324,23 @@
 				/>
 			{/if}
 		</g>
+		{#if kind === 'OUTDOOR' && shape.type !== 'line' && scale > 0}
+			<g class="pointer-events-none" fill="url(#{hatchId})" stroke="none" data-hatch>
+				{#if shape.type === 'rect'}
+					<rect
+						x={shape.x}
+						y={shape.y}
+						width={shape.width}
+						height={shape.height}
+						transform={rectTransform(shape)}
+					/>
+				{:else if shape.type === 'circle'}
+					<circle cx={shape.cx} cy={shape.cy} r={shape.r} />
+				{:else}
+					<polygon points={pointsAttr(shape.points)} />
+				{/if}
+			</g>
+		{/if}
 	{/each}
 
 	{#each booths as booth, index (booth.id)}
@@ -282,12 +427,38 @@
 		{/each}
 	{/each}
 
+	{#each outsideLabels as zone (zone.id)}
+		<text
+			x={zone.x}
+			y={zone.y}
+			font-size={zone.size}
+			text-anchor="middle"
+			dominant-baseline="central"
+			transform={zone.rotate ? `rotate(${zone.rotate} ${zone.x} ${zone.y})` : undefined}
+			class="pointer-events-none font-semibold tracking-wider {zone.className}">{zone.text}</text
+		>
+	{/each}
+
 	{#each facilityIcons as item (item.id)}
 		<g
-			class="pointer-events-none"
+			class={item.tappable ? 'cursor-pointer' : 'pointer-events-none'}
 			data-icon={item.icon}
+			data-feature-id={item.tappable ? item.id : undefined}
 			transform="translate({item.x} {item.y}) scale({iconSize / 24}) translate(-12 -12)"
 		>
+			{#if item.tappable}
+				<!-- 손가락으로 누르기 쉽게 보이지 않는 넓은 원(아이콘의 1.6배). -->
+				<circle cx="12" cy="12" r="19" fill="transparent" />
+			{/if}
+			{#if item.selected}
+				<circle
+					cx="12"
+					cy="12"
+					r="16"
+					class="fill-violet-500/20 stroke-violet-600 dark:stroke-violet-300"
+					stroke-width="2.5"
+				/>
+			{/if}
 			<FacilityIconGlyph icon={item.icon} />
 		</g>
 		{#if item.name}
