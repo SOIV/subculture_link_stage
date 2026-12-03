@@ -442,9 +442,11 @@
 		</svg>
 	{/if}
 
+	<!-- 휴대폰 세로는 오른쪽 16px — 지도는 화면 끝까지 넓지만 고정 헤더 막대는 16px 안쪽이라, 8px이면 스크롤할 때
+	     버튼이 헤더 막대 옆으로 삐져나와 헤더 위에 뜬 것처럼 보였다. -->
 	<div
 		data-map-ui
-		class="absolute top-2 right-2 flex divide-x divide-y-0 divide-zinc-900/[0.08] overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-white/95 shadow-sm backdrop-blur max-sm:rounded-lg sm:top-3 sm:right-3 sm:flex-col sm:divide-x-0 sm:divide-y dark:divide-white/[0.08] dark:border-white/[0.08] dark:bg-zinc-900/95 [@media(orientation:landscape)_and_(max-height:540px)]:top-2 [@media(orientation:landscape)_and_(max-height:540px)]:right-2 [@media(orientation:landscape)_and_(max-height:540px)]:rounded-lg"
+		class="absolute top-2 right-4 flex divide-x divide-y-0 divide-zinc-900/[0.08] overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-white/95 shadow-sm backdrop-blur max-sm:rounded-lg sm:top-3 sm:right-3 sm:flex-col sm:divide-x-0 sm:divide-y dark:divide-white/[0.08] dark:border-white/[0.08] dark:bg-zinc-900/95 [@media(orientation:landscape)_and_(max-height:540px)]:top-2 [@media(orientation:landscape)_and_(max-height:540px)]:right-2 [@media(orientation:landscape)_and_(max-height:540px)]:rounded-lg"
 	>
 		<button
 			type="button"

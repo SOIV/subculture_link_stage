@@ -518,7 +518,7 @@
 					style:height={fittedHeight !== null ? `${fittedHeight}px` : undefined}
 					class={fullscreen
 						? 'fixed inset-0 z-50 bg-zinc-100 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] dark:bg-zinc-950'
-						: `relative -mx-4 scroll-mt-2 overflow-hidden border-y border-zinc-900/[0.08] sm:mx-0 sm:h-[72dvh] sm:max-h-[56rem] sm:rounded-2xl sm:border dark:border-white/[0.08] [@media(orientation:landscape)_and_(max-height:540px)]:h-[calc(100dvh-1rem)] [@media(orientation:landscape)_and_(max-height:540px)]:min-h-0 ${fittedHeight !== null ? '' : 'h-[68dvh] min-h-80'}`}
+						: `relative isolate -mx-4 scroll-mt-2 overflow-hidden border-y border-zinc-900/[0.08] sm:mx-0 sm:h-[72dvh] sm:max-h-[56rem] sm:rounded-2xl sm:border dark:border-white/[0.08] [@media(orientation:landscape)_and_(max-height:540px)]:h-[calc(100dvh-1rem)] [@media(orientation:landscape)_and_(max-height:540px)]:min-h-0 ${fittedHeight !== null ? '' : 'h-[68dvh] min-h-80'}`}
 					role={fullscreen ? 'dialog' : undefined}
 					aria-modal={fullscreen ? 'true' : undefined}
 					aria-label={fullscreen ? t(locale, 'venueMap.title') : undefined}
