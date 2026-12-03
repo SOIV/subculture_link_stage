@@ -3,13 +3,14 @@
 	// 픽셀로 보이게 non-scaling-stroke를 쓴다. 글자·아이콘 크기는 화면 확대 수준(scale = 1m가 몇 픽셀인지 —
 	// VenueMapViewer가 넘겨준다)으로 정한다. 규칙은 $lib/venue-map/labels.ts.
 	//
-	// 그리는 순서: 홀 바깥 구역(로비·통로·건물 밖) → 홀·시설 도형 → 부스 → 부스 글자 → 무대·구역 이름 →
+	// 그리는 순서: 홀 바깥 구역(로비·통로·건물 밖) → 홀·시설 도형 → 출입구 틈 → 부스 → 부스 글자 → 무대·구역 이름 →
 	// 시설 아이콘(게이트 이름) → 홀 이름. 홀 바깥 구역은 이름을 적지 않는다(오너 결정 2026-12-03 —
 	// 색·빗금과 범례로만 구분).
 	// 시설은 누를 수 없다(pointer-events 없음) — 계단·에스컬레이터·엘리베이터 아이콘만(tappableIds) 누르면
 	// 이어지는 층을 알려 준다. 부스는 data-booth-id, 그 아이콘은 data-feature-id로 VenueMapViewer가 찾는다.
 	import { t, type Locale } from '$lib/i18n';
 	import {
+		doorGapClass,
 		FEATURE_CLASS,
 		OUTDOOR_HATCH_CLASS,
 		resolveTones,
@@ -18,7 +19,13 @@
 		STAGE_INSIDE_TEXT_CLASS,
 		STAGE_TEXT_CLASS
 	} from '$lib/venue-map/colors';
-	import { pointsAttr, rectTransform, shapeBounds, shapeCenter } from '$lib/venue-map/geometry';
+	import {
+		doorSegment,
+		pointsAttr,
+		rectTransform,
+		shapeBounds,
+		shapeCenter
+	} from '$lib/venue-map/geometry';
 	import { facilityIcon, type FacilityIcon } from '$lib/venue-map/icons';
 	import {
 		facilityIconPx,
@@ -195,6 +202,23 @@
 		})
 	);
 
+	// 출입구(doors): 방 모양 시설 벽을 그 자리만 채움색 선으로 지워 틈으로 보인다(네이버 실내 지도처럼).
+	// 틈 길이는 1.4m(확대를 풀면 화면에서 6px 이상), 모든 도형을 그린 뒤 덮어 옆 공간과 맞닿은 벽도 함께 지운다.
+	let doorGaps = $derived.by(() => {
+		if (scale <= 0) return [];
+		const length = Math.max(1.4, 6 / scale);
+		return styled.flatMap(({ feature, tone }) => {
+			if (tone || !feature.doors?.length) return [];
+			const kind = knownFeatureKind(feature.kind);
+			return feature.doors.flatMap((door, index) => {
+				const segment = doorSegment(feature.shape, door, length);
+				return segment
+					? [{ id: `${feature.id}:${index}`, segment, className: doorGapClass(kind) }]
+					: [];
+			});
+		});
+	});
+
 	let boothCenters = $derived(booths.map((booth) => shapeCenter(booth.shape)));
 	let boothLabels = $derived(
 		booths.map((booth, index) => {
@@ -230,7 +254,13 @@
 	{#each styled as { feature, className, tone } (feature.id)}
 		{@const kind = knownFeatureKind(feature.kind)}
 		{@const shape = feature.shape}
-		<g class="pointer-events-none {className}" data-kind={kind} data-tone={tone}>
+		<!-- 출입구가 있는 방은 벽을 조금 굵게(1.5px) — 틈이 잘 보이게. -->
+		<g
+			class="pointer-events-none {className}"
+			data-kind={kind}
+			data-tone={tone}
+			stroke-width={feature.doors?.length ? 1.5 : undefined}
+		>
 			{#if shape.type === 'rect'}
 				<rect
 					x={shape.x}
@@ -272,6 +302,19 @@
 				{/if}
 			</g>
 		{/if}
+	{/each}
+
+	{#each doorGaps as gap (gap.id)}
+		<line
+			x1={gap.segment[0][0]}
+			y1={gap.segment[0][1]}
+			x2={gap.segment[1][0]}
+			y2={gap.segment[1][1]}
+			stroke-width="3"
+			vector-effect="non-scaling-stroke"
+			class="pointer-events-none {gap.className}"
+			data-door
+		/>
 	{/each}
 
 	{#each booths as booth, index (booth.id)}

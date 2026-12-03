@@ -260,6 +260,7 @@ const ko = {
 	'venueMap.kind.FIRST_AID': '구급',
 	'venueMap.kind.STAGE': '무대',
 	'venueMap.kind.AREA': '구역',
+	'venueMap.kind.OTHER_SPACE': '기타 공간',
 	'venueMap.kind.OTHER': '기타',
 	'venueMap.mapHintTouch':
 		'한 손가락은 페이지 스크롤 · 두 손가락으로 지도 이동·확대 · 전체 화면에서는 한 손가락으로 이동',
@@ -653,6 +654,7 @@ const ja: Record<keyof typeof ko, string> = {
 	'venueMap.kind.FIRST_AID': '救護',
 	'venueMap.kind.STAGE': 'ステージ',
 	'venueMap.kind.AREA': 'エリア',
+	'venueMap.kind.OTHER_SPACE': 'その他の空間',
 	'venueMap.kind.OTHER': 'その他',
 	'venueMap.mapHintTouch':
 		'1本指でページをスクロール · 2本指でマップを移動・拡大 · 全画面では1本指で移動',
@@ -1048,6 +1050,7 @@ const en: Record<keyof typeof ko, string> = {
 	'venueMap.kind.FIRST_AID': 'First aid',
 	'venueMap.kind.STAGE': 'Stage',
 	'venueMap.kind.AREA': 'Area',
+	'venueMap.kind.OTHER_SPACE': 'Other space',
 	'venueMap.kind.OTHER': 'Other',
 	'venueMap.mapHintTouch':
 		'One finger scrolls the page · Two fingers move and zoom the map · In full screen, one finger moves the map',

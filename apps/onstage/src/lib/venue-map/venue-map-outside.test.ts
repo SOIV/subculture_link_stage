@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { demoVenueMap } from './fixtures';
 import { demoOutsideVenueMap } from './fixtures-outside';
+import { doorSegment } from './geometry';
 import { connectedFloors, eventFloors, hallsInUse, homeRect, startFloor } from './floors';
 import { legendIcons, legendZones } from './icons';
 import { gateShortLabel } from './labels';
@@ -134,5 +135,42 @@ describe('게이트 이름', () => {
 		expect(gateShortLabel('3B 게이트')).toBe('3B');
 		expect(gateShortLabel('BALLROOM GATE')).toBe('BALLROOM GATE');
 		expect(gateShortLabel('입장 게이트')).toBe('입장 게이트');
+	});
+});
+
+describe('방 모양 시설·출입구(doors)', () => {
+	it('doors는 점만 남기고, 없으면 null. OTHER_SPACE는 알려진 종류', () => {
+		const map = demoOutsideVenueMap('ko');
+		const broken = {
+			...map,
+			features: [
+				{ ...map.features[0], id: 'x', doors: [[1, 2], 'bad', [3]] as never },
+				{ ...map.features[0], id: 'y' }
+			]
+		};
+		const [x, y] = sanitizeVenueMap(broken).features;
+		expect(x.doors).toEqual([[1, 2]]);
+		expect(y.doors).toBeNull();
+		expect(knownFeatureKind('OTHER_SPACE')).toBe('OTHER_SPACE');
+	});
+
+	it('출입구 틈은 가장 가까운 변을 따라 놓이고, 멀거나 원이면 없음', () => {
+		const shape = { type: 'rect', x: 0, y: 0, width: 8, height: 10 } as const;
+		const bottom = doorSegment(shape, [4, 10], 2)!;
+		expect(bottom.map(([x]) => x).sort()).toEqual([3, 5]);
+		expect(bottom.every(([, y]) => y === 10)).toBe(true);
+		const side = doorSegment(shape, [8.3, 5], 2)!;
+		expect(side[0][0]).toBeCloseTo(8);
+		expect(Math.abs(side[1][1] - side[0][1])).toBeCloseTo(2);
+		expect(doorSegment(shape, [4, 20], 2)).toBeNull();
+		expect(doorSegment({ type: 'circle', cx: 0, cy: 0, r: 2 }, [0, 2], 1)).toBeNull();
+	});
+
+	it('OTHER_SPACE는 아이콘·범례에 없다', () => {
+		const map = outside();
+		const spaces = map.features.filter((f) => f.kind === 'OTHER_SPACE');
+		expect(spaces.length).toBeGreaterThan(0);
+		expect(legendIcons(spaces)).toEqual([]);
+		expect(legendZones(spaces)).toEqual([]);
 	});
 });

@@ -40,6 +40,7 @@ export type Shape = RectShape | PolygonShape | CircleShape | LineShape;
  * 시설 종류. 앞으로 늘 수 있어서 모르는 값은 OTHER처럼 그린다.
  * 홀 바깥 구역(2단계 계약, 2026-12-03): LOBBY = 실내 로비·앞쪽 통로, CORRIDOR = 뒤쪽 서비스 통로,
  * OUTDOOR = 건물 밖(광장·보행로). 게이트는 GATE + label('1A GATE' 등).
+ * OTHER_SPACE(2026-12-03): 방문객이 쓰지 않는 방(사무실·수납고 등) — 이름 없는 회색 덩어리, 범례에 없다.
  */
 export type FeatureKind =
 	| 'HALL'
@@ -64,6 +65,7 @@ export type FeatureKind =
 	| 'FIRST_AID'
 	| 'STAGE'
 	| 'AREA'
+	| 'OTHER_SPACE'
 	| 'OTHER';
 export const FEATURE_KINDS: readonly FeatureKind[] = [
 	'HALL',
@@ -88,6 +90,7 @@ export const FEATURE_KINDS: readonly FeatureKind[] = [
 	'FIRST_AID',
 	'STAGE',
 	'AREA',
+	'OTHER_SPACE',
 	'OTHER'
 ];
 
@@ -118,6 +121,11 @@ export type VenueMapFeature = {
 	group?: string | null;
 	/** 어느 층인지(floors의 key). 없으면 첫 층. */
 	floorKey?: string | null;
+	/**
+	 * 출입구 위치(2026-12-03 계약 선택 칸) — 방 모양 시설(화장실·계단실 등) 도형 테두리 위의 점(미터).
+	 * 화면이 그 자리 벽을 틈으로 비워 보여 준다. 없으면 null.
+	 */
+	doors?: Point[] | null;
 };
 
 /**
@@ -298,6 +306,7 @@ export function sanitizeVenueMap(map: VenueMap): VenueMap {
 					? feature.colorHint
 					: null,
 				group: optionalKey(feature.group),
+				doors: Array.isArray(feature.doors) ? feature.doors.filter(isPoint) : null,
 				floorKey: optionalKey(feature.floorKey)
 			})),
 		// 분류 모양이 틀리면 그 부스만 분류 없음(null)으로 둔다 — 부스는 버리지 않는다.

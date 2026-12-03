@@ -50,11 +50,24 @@ export function resolveTones(features: readonly VenueMapFeature[]): Map<string, 
 }
 
 /**
- * 지도 도형 색(SVG fill·stroke). 건물 시설은 자리만 옅은 회색으로 보이고, 무엇인지는 그 위 아이콘
- * ($lib/venue-map/icons.ts)과 지도 아래 범례가 알려 준다.
+ * 지도 도형 색(SVG fill·stroke). 건물 시설은 방 모양이면 범례 아이콘과 같은 색 계열을 옅게(불투명) 채우고,
+ * 그 위 가운데에 아이콘($lib/venue-map/icons.ts). 출입구(doors)는 같은 채움색 선으로 벽을 지워 틈으로 보인다
+ * (DOOR_GAP_CLASS — 채움과 같은 색이어야 틈이 자연스럽다). 작은 점 시설도 같은 색이다.
+ * OTHER_SPACE(방문객이 안 쓰는 방)는 이름·아이콘 없는 회색 덩어리.
  */
 const FACILITY_SHAPE =
 	'fill-zinc-300/50 stroke-zinc-400/70 dark:fill-zinc-700/50 dark:stroke-zinc-600';
+const ROOM = {
+	toilet: 'fill-sky-100 stroke-sky-400 dark:fill-sky-950 dark:stroke-sky-700',
+	move: 'fill-zinc-200 stroke-zinc-400 dark:fill-zinc-800 dark:stroke-zinc-600',
+	entry: 'fill-emerald-100 stroke-emerald-400 dark:fill-emerald-950 dark:stroke-emerald-700',
+	exit: 'fill-orange-100 stroke-orange-400 dark:fill-orange-950 dark:stroke-orange-700',
+	nursing: 'fill-pink-100 stroke-pink-300 dark:fill-pink-950 dark:stroke-pink-700',
+	storage: 'fill-stone-200 stroke-stone-400 dark:fill-stone-800 dark:stroke-stone-600',
+	info: 'fill-amber-100 stroke-amber-400 dark:fill-amber-950 dark:stroke-amber-700',
+	aid: 'fill-rose-100 stroke-rose-400 dark:fill-rose-950 dark:stroke-rose-700',
+	space: 'fill-zinc-300 stroke-zinc-400 dark:fill-zinc-700 dark:stroke-zinc-600'
+} as const;
 export const FEATURE_CLASS: Record<FeatureKind, string> = {
 	HALL: 'fill-zinc-100 stroke-zinc-300 dark:fill-zinc-900 dark:stroke-zinc-700',
 	// 홀 바깥(2단계): 로비 = 옅은 베이지, 뒤쪽 통로 = 옅은 청회색, 건물 밖 = 옅은 초록 + 빗금(VenueMapShapes가
@@ -66,23 +79,68 @@ export const FEATURE_CLASS: Record<FeatureKind, string> = {
 	AREA: 'fill-zinc-200/60 stroke-zinc-400 [stroke-dasharray:4_3] dark:fill-zinc-800/60 dark:stroke-zinc-500',
 	WALL: 'fill-none stroke-zinc-500 dark:stroke-zinc-400',
 	PILLAR: 'fill-zinc-400 stroke-none dark:fill-zinc-600',
-	ENTRANCE: FACILITY_SHAPE,
-	EXIT: FACILITY_SHAPE,
-	TOILET: FACILITY_SHAPE,
-	TOILET_MALE: FACILITY_SHAPE,
-	TOILET_FEMALE: FACILITY_SHAPE,
-	TOILET_UNISEX: FACILITY_SHAPE,
-	NURSING_ROOM: FACILITY_SHAPE,
-	LOCKER: FACILITY_SHAPE,
-	GATE: FACILITY_SHAPE,
-	STAIRS: FACILITY_SHAPE,
-	ELEVATOR: FACILITY_SHAPE,
-	ESCALATOR: FACILITY_SHAPE,
-	INFO: FACILITY_SHAPE,
-	FIRST_AID: FACILITY_SHAPE,
+	ENTRANCE: ROOM.entry,
+	GATE: ROOM.entry,
+	EXIT: ROOM.exit,
+	TOILET: ROOM.toilet,
+	TOILET_MALE: ROOM.toilet,
+	TOILET_FEMALE: ROOM.toilet,
+	TOILET_UNISEX: ROOM.toilet,
+	NURSING_ROOM: ROOM.nursing,
+	LOCKER: ROOM.storage,
+	STAIRS: ROOM.move,
+	ELEVATOR: ROOM.move,
+	ESCALATOR: ROOM.move,
+	INFO: ROOM.info,
+	FIRST_AID: ROOM.aid,
 	STAGE: 'fill-violet-500 stroke-violet-800 dark:fill-violet-600 dark:stroke-violet-300',
+	OTHER_SPACE: ROOM.space,
 	OTHER: FACILITY_SHAPE
 };
+
+/** 출입구 틈을 그리는 선 색 — 그 시설의 채움색과 같다(벽만 지워진 것처럼 보이게). */
+const GAP = {
+	toilet: 'stroke-sky-100 dark:stroke-sky-950',
+	move: 'stroke-zinc-200 dark:stroke-zinc-800',
+	entry: 'stroke-emerald-100 dark:stroke-emerald-950',
+	exit: 'stroke-orange-100 dark:stroke-orange-950',
+	nursing: 'stroke-pink-100 dark:stroke-pink-950',
+	storage: 'stroke-stone-200 dark:stroke-stone-800',
+	info: 'stroke-amber-100 dark:stroke-amber-950',
+	aid: 'stroke-rose-100 dark:stroke-rose-950',
+	space: 'stroke-zinc-300 dark:stroke-zinc-700',
+	plain: 'stroke-zinc-200 dark:stroke-zinc-800'
+} as const;
+export function doorGapClass(kind: FeatureKind): string {
+	switch (kind) {
+		case 'TOILET':
+		case 'TOILET_MALE':
+		case 'TOILET_FEMALE':
+		case 'TOILET_UNISEX':
+			return GAP.toilet;
+		case 'STAIRS':
+		case 'ELEVATOR':
+		case 'ESCALATOR':
+			return GAP.move;
+		case 'ENTRANCE':
+		case 'GATE':
+			return GAP.entry;
+		case 'EXIT':
+			return GAP.exit;
+		case 'NURSING_ROOM':
+			return GAP.nursing;
+		case 'LOCKER':
+			return GAP.storage;
+		case 'INFO':
+			return GAP.info;
+		case 'FIRST_AID':
+			return GAP.aid;
+		case 'OTHER_SPACE':
+			return GAP.space;
+		default:
+			return GAP.plain;
+	}
+}
 
 /** 무대 본체(STAGE) — 진한 채움. */
 export const STAGE_CLASS: Record<ColorHint, string> = {

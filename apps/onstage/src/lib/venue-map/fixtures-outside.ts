@@ -136,7 +136,62 @@ function firstFloor(text: Record<string, string>): VenueMapFeature[] {
 		}
 	}
 	// 홀 사이 로비 쪽 화장실(남·여), 1홀 안쪽 구석 화장실, 뒤쪽 통로의 공용 화장실.
-	for (const gapX of [96, 256]) {
+	// 1홀·2홀 사이 로비 쪽 서비스 코어(방 모양 + 출입구): 남·여·장애인 화장실, 계단실, 엘리베이터,
+	// 방문객이 안 쓰는 방(OTHER_SPACE, 이름 없음). 화장실·계단 출입구는 로비(남쪽·동쪽) 쪽,
+	// 엘리베이터는 안쪽 복도(옆 OTHER_SPACE 사이 틈) 쪽 예시.
+	list.push(
+		{
+			id: 'core12-toilet-m',
+			kind: 'TOILET_MALE',
+			label: text.toilet,
+			shape: rect(84, 156, 8, 10),
+			doors: [[88, 166]]
+		},
+		{
+			id: 'core12-toilet-f',
+			kind: 'TOILET_FEMALE',
+			label: text.toilet,
+			shape: rect(92, 156, 8, 10),
+			doors: [[96, 166]]
+		},
+		{
+			id: 'core12-toilet-a',
+			kind: 'TOILET_UNISEX',
+			label: text.toilet,
+			shape: rect(100, 156, 5, 10),
+			doors: [[102.5, 166]]
+		},
+		{
+			id: 'core12-stairs',
+			kind: 'STAIRS',
+			label: text.stairs,
+			shape: rect(105, 156, 7, 10),
+			doors: [[112, 161]]
+		},
+		{ id: 'core12-space-1', kind: 'OTHER_SPACE', label: null, shape: rect(84, 151, 10, 5) },
+		{
+			id: 'core12-elevator',
+			kind: 'ELEVATOR',
+			label: text.elevator,
+			shape: rect(94, 151, 5, 5),
+			doors: [[99, 153.5]]
+		},
+		{
+			id: 'core12-space-2',
+			kind: 'OTHER_SPACE',
+			label: null,
+			shape: {
+				type: 'polygon',
+				points: [
+					[99, 151],
+					[112, 151],
+					[112, 156],
+					[99, 156]
+				]
+			}
+		}
+	);
+	for (const gapX of [256]) {
 		list.push(
 			{
 				id: `toilet-m-${gapX}`,

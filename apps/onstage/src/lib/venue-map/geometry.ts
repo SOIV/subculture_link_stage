@@ -210,3 +210,41 @@ export function lerpView(from: MapView, to: MapView, t: number): MapView {
 		scale: from.scale * Math.pow(to.scale / from.scale, t)
 	};
 }
+
+/** 도형의 테두리 꼭짓점(닫힌 도형). 원·선은 null. */
+function outline(shape: Shape): Point[] | null {
+	if (shape.type === 'rect') return rectCorners(shape);
+	if (shape.type === 'polygon') return shape.points;
+	return null;
+}
+
+/**
+ * 출입구 틈 — door 점에서 가장 가까운 테두리 변을 따라 길이 length(미터)짜리 선분. 그 자리 벽을 지우는 데 쓴다.
+ * 테두리에서 너무 먼 점(변까지 max(2m, length) 넘게)이나 원·선 도형이면 null.
+ */
+export function doorSegment(shape: Shape, door: Point, length: number): [Point, Point] | null {
+	const points = outline(shape);
+	if (!points || points.length < 2) return null;
+	let best: { dist: number; at: Point; dir: Point } | null = null;
+	for (let i = 0; i < points.length; i += 1) {
+		const [ax, ay] = points[i];
+		const [bx, by] = points[(i + 1) % points.length];
+		const dx = bx - ax;
+		const dy = by - ay;
+		const len2 = dx * dx + dy * dy;
+		if (len2 === 0) continue;
+		const t = Math.min(Math.max(((door[0] - ax) * dx + (door[1] - ay) * dy) / len2, 0), 1);
+		const at: Point = [ax + dx * t, ay + dy * t];
+		const dist = Math.hypot(door[0] - at[0], door[1] - at[1]);
+		if (!best || dist < best.dist) {
+			const len = Math.sqrt(len2);
+			best = { dist, at, dir: [dx / len, dy / len] };
+		}
+	}
+	if (!best || best.dist > Math.max(2, length)) return null;
+	const half = length / 2;
+	return [
+		[best.at[0] - best.dir[0] * half, best.at[1] - best.dir[1] * half],
+		[best.at[0] + best.dir[0] * half, best.at[1] + best.dir[1] * half]
+	];
+}
