@@ -1,7 +1,11 @@
 <script lang="ts">
-	// 지도에서 누른 부스의 카드 — 번호·이름·구역·공식 페이지 링크만 둔다(판매 금액·재고·SNS 내용은
+	// 지도에서 누른 부스의 카드 — 로고·번호·이름·분류·홀·공식 페이지 링크만 둔다(판매 금액·재고·SNS 내용은
 	// 보관하지 않는다, docs/plan/02-users-and-scope.md §2.2.4). 휴대폰에서는 지도 아래쪽에 가로로 꽉 차게,
-	// 넓은 화면에서는 왼쪽 아래에 좁게 뜬다.
+	// 넓은 화면에서는 지도 왼쪽 **위**에 좁게 뜬다(오너 결정 C1, 2026-12-03 — 아래에 두면 PC에서 지도 아래쪽이
+	// 화면 밖이라 카드가 안 보였다).
+	//
+	// 로고는 API의 logoUrl(공식 사이트 이미지 링크 — SCLS가 저장하지 않는다)을 그대로 보여 준다. https만 쓰고,
+	// 없거나 불러오지 못하면 부스 이름 첫 글자로 대신한다. 이미지 주소는 CSP img-src의 https:로 허용돼 있다.
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import X from '@lucide/svelte/icons/x';
 	import { t, tv, type Locale } from '$lib/i18n';
@@ -14,6 +18,20 @@
 		$props();
 
 	let href = $derived(safeExternalUrl(booth.url));
+	let logo = $derived.by(() => {
+		const url = safeExternalUrl(booth.logoUrl ?? null);
+		return url && url.startsWith('https:') ? url : null;
+	});
+	// 로고를 못 불러온 주소(부스가 바뀌면 새로 시도한다).
+	let failedLogo = $state<string | null>(null);
+	let showLogo = $derived(logo !== null && failedLogo !== logo);
+	// 대신 쓰는 첫 글자 — 이름의 첫 글자(없으면 번호 첫 글자). 이모지·결합 문자도 한 글자로 센다.
+	let initial = $derived.by(() => {
+		const source = (booth.name ?? booth.number).trim();
+		const segmenter = new Intl.Segmenter(locale, { granularity: 'grapheme' });
+		const first = segmenter.segment(source)[Symbol.iterator]().next().value?.segment ?? '';
+		return first.toLocaleUpperCase(locale);
+	});
 	// 홀 이름은 지도 글자와 같게 화면 언어로('Hall 3' → '3홀'), 공식 분류가 있으면 앞에 붙인다.
 	let meta = $derived(
 		[
@@ -27,20 +45,48 @@
 
 <section
 	aria-label={tv(locale, 'venueMap.booth.number', { number: booth.number })}
-	class="absolute inset-x-3 bottom-3 rounded-2xl border border-zinc-900/[0.08] bg-white/95 p-4 shadow-lg backdrop-blur sm:right-auto sm:w-80 dark:border-white/[0.1] dark:bg-zinc-900/95"
+	class="absolute inset-x-3 bottom-3 rounded-2xl border border-zinc-900/[0.08] bg-white/95 p-4 shadow-lg backdrop-blur sm:top-3 sm:right-auto sm:bottom-auto sm:w-80 dark:border-white/[0.1] dark:bg-zinc-900/95"
 >
 	<div class="flex items-start gap-3">
-		<span
-			class="shrink-0 rounded-lg bg-violet-600 px-2 py-1 text-sm font-semibold text-white tabular-nums dark:bg-violet-500"
-			>{booth.number}</span
+		<!-- 로고 칸(48px). 로고가 있으면 흰 바탕에 맞춰 넣고, 없으면 첫 글자. -->
+		<div
+			class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-zinc-900/[0.08] {showLogo
+				? 'bg-white'
+				: 'bg-violet-100 dark:bg-violet-500/20'} dark:border-white/[0.1]"
 		>
+			{#if showLogo && logo}
+				<img
+					src={logo}
+					alt={tv(locale, 'venueMap.booth.logoAlt', { name: booth.name ?? booth.number })}
+					referrerpolicy="no-referrer"
+					loading="lazy"
+					decoding="async"
+					class="size-full object-contain p-1"
+					onerror={() => (failedLogo = logo)}
+				/>
+			{:else}
+				<span
+					aria-hidden="true"
+					class="text-xl font-semibold text-violet-700 dark:text-violet-300"
+					data-testid="booth-initial">{initial}</span
+				>
+			{/if}
+		</div>
 		<div class="min-w-0 flex-1">
-			<p class="font-medium break-words {booth.name ? '' : 'text-zinc-500 dark:text-zinc-400'}">
+			<p class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+				<span
+					class="rounded-md bg-violet-600 px-1.5 py-0.5 text-xs font-semibold text-white tabular-nums dark:bg-violet-500"
+					>{booth.number}</span
+				>
+				{#if meta}
+					<span class="text-xs text-zinc-500 dark:text-zinc-400">{meta}</span>
+				{/if}
+			</p>
+			<p
+				class="mt-1 font-medium break-words {booth.name ? '' : 'text-zinc-500 dark:text-zinc-400'}"
+			>
 				{booth.name ?? t(locale, 'venueMap.booth.noName')}
 			</p>
-			{#if meta}
-				<p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{meta}</p>
-			{/if}
 		</div>
 		<button
 			type="button"

@@ -1,8 +1,9 @@
 <script lang="ts">
-	// 행사장 지도(2D) — 공식 배치도를 밑그림으로 SCLS가 그린 비공식 지도. 상태별 안내, 부스 번호·이름 검색,
+	// 행사장 지도(2D) — 공식 배치도를 밑그림으로 SCLS가 그린 비공식 지도. 상태별 안내, 부스·무대 검색,
 	// 지도(이동·확대, 부스를 누르면 카드)와 같은 내용의 목록 보기(화면 읽기 프로그램·키보드용 대체 보기).
 	// 목록은 공식 분류(category)로 묶는다 — 분류가 없는 옛 응답이면 구역(홀)으로. 건물 시설(입구·화장실 등)은
-	// 목록에 넣지 않고 지도 아래 범례로만 알린다(오너 결정 2026-12-03). 목록에는 부스와 행사 구역(무대 등)만.
+	// 목록에 넣지 않고 지도 위 아이콘 + 지도 아래 범례로만 알린다(오너 결정 2026-12-03). 목록에는 부스와 행사
+	// 구역(무대 등)만. 층이 둘 이상이면 층 버튼, 홀이 둘 이상이면 홀 바로 가기 칩을 지도 위에 둔다.
 	// 설계: docs/plan/02-users-and-scope.md §2.2.4, docs/devlog/future-feature-discussions.md#record-5.
 	import { invalidateAll } from '$app/navigation';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -14,20 +15,25 @@
 	import X from '@lucide/svelte/icons/x';
 	import { localeHref, t, tv } from '$lib/i18n';
 	import { safeExternalUrl } from '$lib/url';
-	import { contentBounds } from '$lib/venue-map/geometry';
+	import { contentBounds, shapeBounds } from '$lib/venue-map/geometry';
 	import { localizeHallName } from '$lib/venue-map/labels';
 	import {
 		categoryName,
+		eventZones,
 		groupBoothsByArea,
 		groupBoothsByCategory,
 		hasCategories,
-		searchBooths
+		normalizeText,
+		searchBooths,
+		searchZones
 	} from '$lib/venue-map/search';
 	import {
 		hasDrawnMap,
 		knownFeatureKind,
-		type FeatureKind,
-		type VenueMapBooth
+		onFloor,
+		type MapRect,
+		type VenueMapBooth,
+		type VenueMapFeature
 	} from '$lib/venue-map/types';
 	import BoothCard from '$lib/components/venue-map/BoothCard.svelte';
 	import VenueMapLegend from '$lib/components/venue-map/VenueMapLegend.svelte';
@@ -46,17 +52,75 @@
 	let drawn = $derived(map !== null && hasDrawnMap(map.status));
 	let content = $derived(map && drawn ? contentBounds(map) : null);
 	let booths = $derived(map?.booths ?? []);
+	let features = $derived(map?.features ?? []);
 
+	// --- 층 ---------------------------------------------------------------------------------------
+	// floors가 없거나 하나면 버튼을 숨기고 모든 시설·부스를 한 층으로 그린다. floorKey가 없는 것은 첫 층.
+	let floors = $derived(map?.floors ?? []);
+	let firstFloor = $derived(floors[0]?.key ?? null);
+	let floorChoice = $state<string | null>(null);
+	let currentFloor = $derived(
+		floors.some((floor) => floor.key === floorChoice) ? floorChoice : firstFloor
+	);
+	let floorFeatures = $derived(features.filter((item) => onFloor(item, currentFloor, firstFloor)));
+	let floorBooths = $derived(booths.filter((item) => onFloor(item, currentFloor, firstFloor)));
+	function showFloorOf(item: { floorKey?: string | null }) {
+		const key = item.floorKey ?? firstFloor;
+		if (key && key !== currentFloor) {
+			floorChoice = key;
+			hallKey = null;
+		}
+	}
+
+	// --- 홀 바로 가기 칩 -----------------------------------------------------------------------------
+	// 지금 층의 이름 있는 홀(5A홀·5B홀처럼 나뉜 홀도 각각). 둘 이상일 때만 칩을 보인다.
+	const hallCollator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+	let halls = $derived(
+		floorFeatures
+			.filter((feature) => knownFeatureKind(feature.kind) === 'HALL' && feature.label)
+			.map((feature) => ({
+				key: feature.id,
+				sort: feature.label ?? '',
+				label: localizeHallName(locale, feature.label) ?? feature.label ?? '',
+				rect: shapeBounds(feature.shape)
+			}))
+			.sort((a, b) => hallCollator.compare(a.sort, b.sort))
+	);
+	let hallKey = $state<string | null>(null);
+	// 층이 둘 이상이면 그 층에 있는 것만 꽉 차게(2층이 지도 한쪽에만 있을 때 빈 곳이 크게 보이지 않게).
+	let floorRect = $derived.by<MapRect | null>(() => {
+		if (floors.length < 2) return null;
+		const rects = [...floorFeatures, ...floorBooths].map((item) => shapeBounds(item.shape));
+		if (rects.length === 0) return null;
+		const x = Math.min(...rects.map((rect) => rect.x));
+		const y = Math.min(...rects.map((rect) => rect.y));
+		const right = Math.max(...rects.map((rect) => rect.x + rect.width));
+		const bottom = Math.max(...rects.map((rect) => rect.y + rect.height));
+		return { x, y, width: right - x, height: bottom - y };
+	});
+	let fitRect = $derived<MapRect | null>(
+		halls.find((hall) => hall.key === hallKey)?.rect ?? floorRect
+	);
+
+	// --- 검색·선택 -----------------------------------------------------------------------------------
 	let mode = $state<'map' | 'list'>('map');
 	let query = $state('');
 	let selectedId = $state<string | null>(null);
-	let focusRequest = $state<{ id: string; seq: number } | null>(null);
+	let focusRequest = $state<{ rect: MapRect; seq: number } | null>(null);
 	let resultsOpen = $state(false);
 
 	let matches = $derived(searchBooths(booths, query));
+	// 검색에 무대 포함(오너 결정 2026-12-03) — 무대·이름 있는 구역.
+	let zoneMatches = $derived(searchZones(features, query, t(locale, 'venueMap.kind.STAGE')));
+	let resultCount = $derived(matches.length + zoneMatches.length);
 	let searching = $derived(query.trim() !== '');
-	let matchIds = $derived(searching ? new Set(matches.map((booth) => booth.id)) : null);
-	let selected = $derived(booths.find((booth) => booth.id === selectedId) ?? null);
+	// 맞는 부스만 밝게. 무대·구역만 맞으면 부스는 흐리게 하지 않는다(아무것도 안 맞으면 모두 흐리게).
+	let matchIds = $derived(
+		searching && (matches.length > 0 || zoneMatches.length === 0)
+			? new Set(matches.map((booth) => booth.id))
+			: null
+	);
+	let selected = $derived(floorBooths.find((booth) => booth.id === selectedId) ?? null);
 	let categories = $derived(map?.categories ?? []);
 	let byCategory = $derived(hasCategories(booths, categories));
 	// 목록 묶음: 공식 분류 순서(분류 없는 부스는 '기타'), 분류가 하나도 없는 지도면 구역(홀) 이름으로.
@@ -75,20 +139,14 @@
 			booths: group.booths
 		}));
 	});
-	// 목록 보기의 행사 구역: 무대·이름 있는 구역만. 건물 시설(입구·출구·화장실·안내·계단 등)과 벽·기둥·홀은
-	// 넣지 않는다 — 지도 아래 범례가 색으로 알려 준다.
-	let eventZones = $derived(
-		(map?.features ?? []).flatMap(
-			(feature): { id: string; kind: FeatureKind; label: string | null }[] => {
-				const kind = knownFeatureKind(feature.kind);
-				if (kind === 'STAGE' || (kind === 'AREA' && feature.label)) {
-					return [{ id: feature.id, kind, label: feature.label }];
-				}
-				return [];
-			}
-		)
-	);
+	// 목록 보기의 행사 구역: 무대·이름 있는 구역만(검색 중이면 맞는 것만). 건물 시설은 넣지 않는다.
+	let listZones = $derived(searching ? zoneMatches : eventZones(features));
 
+	function zoneName(zone: VenueMapFeature) {
+		return zone.label ?? t(locale, `venueMap.kind.${knownFeatureKind(zone.kind)}`);
+	}
+
+	// --- 지도 칸 크기 ------------------------------------------------------------------------------
 	// 지도 전체 화면 — 화면을 덮는 겹침(position: fixed)으로 연다. 휴대폰(특히 iPhone)은 요소 전체 화면
 	// API를 쓸 수 없어서 CSS로 한다. 전체 화면에서는 한 손가락으로도 지도를 움직인다.
 	let fullscreen = $state(false);
@@ -109,6 +167,20 @@
 
 	// 손가락 화면이면 지도 안내 문구를 "한 손가락은 스크롤, 두 손가락은 지도"로.
 	let coarse = $state(false);
+	// 휴대폰 세로(좁은 화면): 지도 칸 높이를 보여 줄 범위(전체 또는 고른 홀)의 비율에 맞춘다(오너 결정 B1 —
+	// 가로로 긴 지도를 세로로 긴 칸에 넣어 위아래가 비던 문제). 최소 240px, 최대 화면 높이의 75%.
+	let narrow = $state(false);
+	let landscapePhone = $state(false);
+	let viewportHeight = $state(0);
+	let frameWidth = $state(0);
+	const FIT_PADDING = 16;
+	let fittedHeight = $derived.by(() => {
+		const rect = fitRect ?? content;
+		if (!narrow || landscapePhone || fullscreen || !rect || frameWidth === 0) return null;
+		const wanted = ((frameWidth - FIT_PADDING * 2) * rect.height) / rect.width + FIT_PADDING * 2;
+		const max = Math.max(viewportHeight * 0.75, 240);
+		return Math.round(Math.min(Math.max(wanted, 240), max));
+	});
 
 	// 휴대폰 가로 모드: 헤더를 화면에 붙이지 않고(routes/layout.css의 data-venue-map), 돌리는 순간 지도를
 	// 화면에 맞춰 보여 준다.
@@ -118,23 +190,34 @@
 		html.dataset.venueMap = '';
 		const pointer = window.matchMedia('(pointer: coarse)');
 		const landscape = window.matchMedia('(orientation: landscape) and (max-height: 540px)');
-		coarse = pointer.matches;
-		const onpointer = () => (coarse = pointer.matches);
+		const small = window.matchMedia('(max-width: 639px)');
+		const sync = () => {
+			coarse = pointer.matches;
+			narrow = small.matches;
+			landscapePhone = landscape.matches;
+			viewportHeight = window.innerHeight;
+		};
+		sync();
 		const onrotate = () => {
+			sync();
 			if (landscape.matches && mode === 'map' && !fullscreen) {
 				mapFrame?.scrollIntoView({ block: 'start', behavior: 'instant' });
 			}
 		};
-		pointer.addEventListener('change', onpointer);
+		pointer.addEventListener('change', sync);
+		small.addEventListener('change', sync);
 		landscape.addEventListener('change', onrotate);
+		window.addEventListener('resize', sync);
 		return () => {
 			delete html.dataset.venueMap;
-			pointer.removeEventListener('change', onpointer);
+			pointer.removeEventListener('change', sync);
+			small.removeEventListener('change', sync);
 			landscape.removeEventListener('change', onrotate);
+			window.removeEventListener('resize', sync);
 		};
 	});
 
-	// 다른 회차 지도로 옮겨 가면 고른 부스·검색어를 비운다.
+	// 다른 회차 지도로 옮겨 가면 고른 부스·검색어·층·홀을 비운다.
 	let lastSlug = '';
 	$effect.pre(() => {
 		if (event.slug === lastSlug) return;
@@ -144,19 +227,36 @@
 		query = '';
 		mode = 'map';
 		fullscreen = false;
+		floorChoice = null;
+		hallKey = null;
 	});
 
-	function choose(booth: VenueMapBooth) {
-		selectedId = booth.id;
-		focusRequest = { id: booth.id, seq: (focusRequest?.seq ?? 0) + 1 };
+	function focusOn(rect: MapRect) {
+		focusRequest = { rect, seq: (focusRequest?.seq ?? 0) + 1 };
 		resultsOpen = false;
 		mode = 'map';
 	}
 
+	function choose(booth: VenueMapBooth) {
+		showFloorOf(booth);
+		selectedId = booth.id;
+		focusOn(shapeBounds(booth.shape));
+	}
+
+	function chooseZone(zone: VenueMapFeature) {
+		showFloorOf(zone);
+		selectedId = null;
+		focusOn(shapeBounds(zone.shape));
+	}
+
+	// 엔터: 무대 이름이 검색어로 시작하면(예: "red") 무대, 아니면 첫 부스, 부스가 없으면 첫 무대·구역.
 	function onsearchkeydown(keyEvent: KeyboardEvent) {
-		if (keyEvent.key === 'Enter' && matches.length > 0) {
+		if (keyEvent.key === 'Enter' && resultCount > 0) {
 			keyEvent.preventDefault();
-			choose(matches[0]);
+			const zone = zoneMatches[0];
+			const zoneFirst = zone && normalizeText(zoneName(zone)).startsWith(normalizeText(query));
+			if (zone && (zoneFirst || matches.length === 0)) chooseZone(zone);
+			else choose(matches[0]);
 		} else if (keyEvent.key === 'Escape') {
 			resultsOpen = false;
 		}
@@ -165,6 +265,12 @@
 	const MAX_RESULTS = 8;
 	const segmentClass =
 		'inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors sm:h-9 sm:flex-none';
+	const chipClass =
+		'inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors';
+	const chipOn =
+		'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900';
+	const chipOff =
+		'border-zinc-900/[0.12] bg-white text-zinc-700 hover:bg-zinc-50 dark:border-white/[0.12] dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-white/[0.06]';
 </script>
 
 <article class="space-y-4">
@@ -213,7 +319,7 @@
 			<VenueMapSource {locale} layout={map.layout} />
 
 			<div class="flex flex-col gap-2 sm:flex-row sm:items-start">
-				<!-- 검색: 맞는 부스는 지도에서 노랗게, 나머지는 흐리게. 결과를 고르면 그 부스로 옮겨 카드를 연다. -->
+				<!-- 검색: 부스와 무대·구역. 맞는 부스는 지도에서 노랗게, 나머지는 흐리게. 결과를 고르면 그곳으로 옮긴다. -->
 				<div class="relative min-w-0 flex-1">
 					<label for="booth-search" class="sr-only">{t(locale, 'venueMap.search.label')}</label>
 					<Search
@@ -248,8 +354,8 @@
 					{/if}
 					<p id="booth-search-count" class="sr-only" aria-live="polite">
 						{#if searching}
-							{matches.length > 0
-								? tv(locale, 'venueMap.search.results', { n: matches.length })
+							{resultCount > 0
+								? tv(locale, 'venueMap.search.results', { n: resultCount })
 								: t(locale, 'venueMap.search.none')}
 						{/if}
 					</p>
@@ -258,12 +364,27 @@
 							class="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-white shadow-lg dark:border-white/[0.1] dark:bg-zinc-900"
 						>
 							<p class="px-3 pt-2 pb-1 text-xs text-zinc-500 dark:text-zinc-400">
-								{matches.length > 0
-									? tv(locale, 'venueMap.search.results', { n: matches.length })
+								{resultCount > 0
+									? tv(locale, 'venueMap.search.results', { n: resultCount })
 									: t(locale, 'venueMap.search.none')}
 							</p>
-							{#if matches.length > 0}
+							{#if resultCount > 0}
 								<ul class="max-h-72 overflow-y-auto pb-1">
+									{#each zoneMatches.slice(0, 3) as zone (zone.id)}
+										<li>
+											<button
+												type="button"
+												onclick={() => chooseZone(zone)}
+												class="flex min-h-11 w-full items-center gap-3 px-3 py-1.5 text-left text-sm hover:bg-zinc-50 dark:hover:bg-white/[0.06]"
+											>
+												<MapIcon class="size-4 shrink-0 text-zinc-400" aria-hidden="true" />
+												<span class="min-w-0 flex-1 truncate font-medium">{zoneName(zone)}</span>
+												<span class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400"
+													>{t(locale, 'venueMap.search.zone')}</span
+												>
+											</button>
+										</li>
+									{/each}
 									{#each matches.slice(0, MAX_RESULTS) as booth (booth.id)}
 										<li>
 											<button
@@ -317,12 +438,69 @@
 			</div>
 
 			{#if mode === 'map'}
-				<!-- 휴대폰 가로 모드(낮은 화면)에서는 지도가 화면 높이를 다 쓴다. 전체 화면이면 화면을 덮는다. -->
+				{#if floors.length > 1 || halls.length > 1}
+					<!-- 층 버튼(층이 둘 이상일 때)과 홀 바로 가기 칩(홀이 둘 이상일 때). 휴대폰에서는 옆으로 밀어 본다. -->
+					<div
+						class="-mx-4 flex [scrollbar-width:none] items-center gap-2 overflow-x-auto px-4 pb-0.5 sm:mx-0 sm:flex-wrap sm:px-0"
+					>
+						{#if floors.length > 1}
+							<div
+								role="group"
+								aria-label={t(locale, 'venueMap.floors.label')}
+								class="flex shrink-0 gap-1 rounded-full bg-zinc-200/70 p-1 dark:bg-white/[0.06]"
+							>
+								{#each floors as floor (floor.key)}
+									<button
+										type="button"
+										aria-pressed={currentFloor === floor.key}
+										onclick={() => {
+											floorChoice = floor.key;
+											hallKey = null;
+											selectedId = null;
+										}}
+										class="inline-flex h-7 items-center rounded-full px-3 text-sm font-semibold whitespace-nowrap transition-colors {currentFloor ===
+										floor.key
+											? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-50'
+											: 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'}"
+									>
+										{floor.name[locale]}
+									</button>
+								{/each}
+							</div>
+						{/if}
+						{#if halls.length > 1}
+							<div role="group" aria-label={t(locale, 'venueMap.halls.label')} class="flex gap-2">
+								<button
+									type="button"
+									aria-pressed={hallKey === null}
+									onclick={() => (hallKey = null)}
+									class="{chipClass} {hallKey === null ? chipOn : chipOff}"
+								>
+									{t(locale, 'venueMap.halls.all')}
+								</button>
+								{#each halls as hall (hall.key)}
+									<button
+										type="button"
+										aria-pressed={hallKey === hall.key}
+										onclick={() => (hallKey = hall.key)}
+										class="{chipClass} {hallKey === hall.key ? chipOn : chipOff}"
+									>
+										{hall.label}
+									</button>
+								{/each}
+							</div>
+						{/if}
+					</div>
+				{/if}
+				<!-- 휴대폰 세로: 높이를 보여 줄 범위 비율에 맞춘다(fittedHeight). 휴대폰 가로(낮은 화면)에서는 지도가 화면
+				     높이를 다 쓴다. 전체 화면이면 화면을 덮는다. -->
 				<div
 					bind:this={mapFrame}
+					bind:clientWidth={frameWidth}
+					style:height={fittedHeight !== null ? `${fittedHeight}px` : undefined}
 					class={fullscreen
 						? 'fixed inset-0 z-50 bg-zinc-100 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] dark:bg-zinc-950'
-						: 'relative -mx-4 h-[68dvh] min-h-80 scroll-mt-2 overflow-hidden border-y border-zinc-900/[0.08] sm:mx-0 sm:h-[72dvh] sm:max-h-[56rem] sm:rounded-2xl sm:border dark:border-white/[0.08] [@media(orientation:landscape)_and_(max-height:540px)]:h-[calc(100dvh-1rem)] [@media(orientation:landscape)_and_(max-height:540px)]:min-h-0'}
+						: `relative -mx-4 scroll-mt-2 overflow-hidden border-y border-zinc-900/[0.08] sm:mx-0 sm:h-[72dvh] sm:max-h-[56rem] sm:rounded-2xl sm:border dark:border-white/[0.08] [@media(orientation:landscape)_and_(max-height:540px)]:h-[calc(100dvh-1rem)] [@media(orientation:landscape)_and_(max-height:540px)]:min-h-0 ${fittedHeight !== null ? '' : 'h-[68dvh] min-h-80'}`}
 					role={fullscreen ? 'dialog' : undefined}
 					aria-modal={fullscreen ? 'true' : undefined}
 					aria-label={fullscreen ? t(locale, 'venueMap.title') : undefined}
@@ -330,11 +508,14 @@
 					<VenueMapViewer
 						{locale}
 						{content}
-						features={map.features}
-						{booths}
+						features={floorFeatures}
+						booths={floorBooths}
 						{selectedId}
 						{matchIds}
 						{focusRequest}
+						{fitRect}
+						homeRect={floorRect}
+						onreset={() => (hallKey = null)}
 						onselect={(id) => {
 							selectedId = id;
 							resultsOpen = false;
@@ -350,14 +531,15 @@
 						{/snippet}
 					</VenueMapViewer>
 					{#if fullscreen}
+						<!-- 전체 화면 범례: 휴대폰은 위(카드가 아래), 넓은 화면은 아래(카드가 위). -->
 						<div
-							class="pointer-events-none absolute top-[calc(env(safe-area-inset-top)+0.75rem)] left-[calc(env(safe-area-inset-left)+0.75rem)] max-w-[calc(100%-5.5rem)] rounded-xl bg-white/90 px-3 py-2 shadow-sm backdrop-blur dark:bg-zinc-900/90"
+							class="pointer-events-none absolute top-[calc(env(safe-area-inset-top)+0.75rem)] left-[calc(env(safe-area-inset-left)+0.75rem)] max-w-[calc(100%-9rem)] rounded-xl bg-white/90 px-3 py-2 shadow-sm backdrop-blur sm:top-auto sm:bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:max-w-[calc(100%-1.5rem)] dark:bg-zinc-900/90"
 						>
-							<VenueMapLegend {locale} features={map.features} />
+							<VenueMapLegend {locale} features={floorFeatures} />
 						</div>
 					{/if}
 				</div>
-				<VenueMapLegend {locale} features={map.features} />
+				<VenueMapLegend {locale} features={floorFeatures} />
 				<p class="text-xs text-zinc-500 dark:text-zinc-400">
 					{t(locale, coarse ? 'venueMap.mapHintTouch' : 'venueMap.mapHint')} ·
 					{tv(locale, 'venueMap.boothCount', { n: booths.length })}
@@ -366,10 +548,38 @@
 				<div class="space-y-6">
 					{#if booths.length === 0}
 						<p class="text-sm text-zinc-500 dark:text-zinc-400">{t(locale, 'venueMap.empty')}</p>
-					{:else if searching && matches.length === 0}
+					{:else if searching && resultCount === 0}
 						<p class="text-sm text-zinc-500 dark:text-zinc-400">
 							{t(locale, 'venueMap.search.none')}
 						</p>
+					{/if}
+					{#if listZones.length > 0}
+						<section>
+							<h2 class="mb-2 text-sm font-medium text-zinc-500 dark:text-zinc-400">
+								{t(locale, 'venueMap.eventZones')}
+							</h2>
+							<ul
+								class="divide-y divide-zinc-900/[0.06] rounded-2xl border border-zinc-900/[0.08] bg-white dark:divide-white/[0.06] dark:border-white/[0.08] dark:bg-zinc-900"
+							>
+								{#each listZones as zone (zone.id)}
+									<li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
+										<span class="w-20 shrink-0 text-xs text-zinc-500 dark:text-zinc-400"
+											>{t(locale, `venueMap.kind.${knownFeatureKind(zone.kind)}`)}</span
+										>
+										<span class="min-w-0 flex-1 basis-40 break-words">{zoneName(zone)}</span>
+										<button
+											type="button"
+											onclick={() => chooseZone(zone)}
+											aria-label="{zoneName(zone)} — {t(locale, 'venueMap.booth.showOnMap')}"
+											class="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/[0.08]"
+										>
+											<MapIcon class="size-3.5" aria-hidden="true" />
+											{t(locale, 'venueMap.booth.showOnMap')}
+										</button>
+									</li>
+								{/each}
+							</ul>
+						</section>
 					{/if}
 					{#each groups as group (group.key)}
 						<section>
@@ -428,25 +638,6 @@
 							</ul>
 						</section>
 					{/each}
-					{#if eventZones.length > 0 && !searching}
-						<section>
-							<h2 class="mb-2 text-sm font-medium text-zinc-500 dark:text-zinc-400">
-								{t(locale, 'venueMap.eventZones')}
-							</h2>
-							<ul
-								class="divide-y divide-zinc-900/[0.06] rounded-2xl border border-zinc-900/[0.08] bg-white dark:divide-white/[0.06] dark:border-white/[0.08] dark:bg-zinc-900"
-							>
-								{#each eventZones as facility (facility.id)}
-									<li class="flex items-center gap-3 px-4 py-2.5 text-sm">
-										<span class="w-24 shrink-0 text-xs text-zinc-500 dark:text-zinc-400"
-											>{t(locale, `venueMap.kind.${facility.kind}`)}</span
-										>
-										<span>{facility.label ?? t(locale, `venueMap.kind.${facility.kind}`)}</span>
-									</li>
-								{/each}
-							</ul>
-						</section>
-					{/if}
 				</div>
 			{/if}
 			<p class="text-xs text-zinc-500 dark:text-zinc-400">{t(locale, 'venueMap.offlineHint')}</p>

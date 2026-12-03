@@ -74,20 +74,32 @@ export function localizeHallName(locale: Locale, value: string | null): string |
 	return value;
 }
 
-// --- 부스 글자 배치(2026-12-03 손보기) ---------------------------------------------------------------
-// 전에는 글자 크기를 부스 짧은 변 비율로만 정해서, 넓지만 낮은 부스는 이름이 안 보이고 큰 부스는 글자가
-// 너무 커서 이름이 잘렸다. 이제는 "화면에서 몇 픽셀로 보이는지"를 기준으로 정한다.
+// --- 부스 글자 배치(1단계 화면 마무리, 오너 결정 2026-12-03) -------------------------------------------
+// 글자 크기는 부스 크기가 아니라 **화면 확대 수준(1m가 몇 픽셀인지)**으로 정한다 — 같은 확대에서는 모든 부스
+// 글자가 같은 크기라 공식 배치도처럼 고르게 보인다. 크기는 최소·최대 픽셀로 묶는다(줌을 풀어도 너무 작지
+// 않게, 확대해도 너무 크지 않게).
 //
-// 라벨 규칙(확대 수준 = 1m가 몇 픽셀인지, scale)
-// 1. 번호: 부스 안에 9px 이상으로 들어가면 보인다(최대 20px). 안 들어가면 번호·이름 모두 숨긴다.
-// 2. 이름: 번호 아래 남은 칸에 9px 이상(최대 15px)으로 한 줄에 다 들어가면 한 줄.
-// 3. 한 줄이 안 되면 두 줄로 나눠(띄어쓰기·'/'·'·' 기준, 없으면 글자 가운데) 9px 이상 들어가면 두 줄.
-// 4. 그래도 안 되면 9px로 두 줄(높이가 모자라면 한 줄) — 넘치는 줄 끝을 "…"로 줄인다. 줄이고 남는 글자가
-//    3자보다 적으면(예: "대…") 그 줄은 그리지 않는다.
-// 5. 9px 한 줄도 안 들어가면 이름은 숨기고 번호만(확대하면 보이고, 부스를 누르면 카드에 전체 이름).
-export const NUMBER_MAX_PX = 20;
-export const NAME_MAX_PX = 15;
+// 라벨 규칙
+// 1. 번호 boothNumberPx(scale)(10~16px), 이름 boothNamePx(scale)(9~13px).
+// 2. 번호가 부스 안에 안 들어가면 9px까지 줄여 본다. 그래도 안 들어가는 아주 작은 부스는 아무것도 쓰지 않는다.
+// 3. 이름은 번호 아래에 한 줄 → 안 되면 두 줄(띄어쓰기·'/'·'·'에서 고르게, 안 되면 폭만큼 채워서) →
+//    두 줄로도 넘치면 둘째 줄 끝을 "…"로 줄인다. 높이가 한 줄뿐이면 한 줄 + "…".
+// 4. 이름이 한 줄도 안 들어가거나 줄이고 남는 글자가 3자보다 적으면(예: "대…") 번호만.
+// 전체 이름은 부스를 누르면 카드에, 목록 보기에 늘 있다.
+export const NUMBER_MIN_PX = 9;
 export const MIN_VISIBLE_CHARS = 3;
+
+const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+
+/** 확대 수준별 부스 번호 크기(px). 1m=1px 안팎(휴대폰 전체 보기) 10px, 1m=6px 이상 16px. */
+export function boothNumberPx(scale: number): number {
+	return clamp(4 + 2 * scale, 10, 16);
+}
+
+/** 확대 수준별 부스 이름 크기(px). 9~13px. */
+export function boothNamePx(scale: number): number {
+	return clamp(4 + 1.5 * scale, 9, 13);
+}
 
 /** 어림한 글자 폭(em). */
 export function textEm(text: string): number {
@@ -95,6 +107,8 @@ export function textEm(text: string): number {
 	for (const char of text) width += charWidth(char);
 	return width;
 }
+
+const BREAK = /[\s/·・:：,、]/;
 
 /** 이름을 두 줄로 — 띄어쓰기·'/'·'·'·':' 중 폭이 가장 고르게 나뉘는 곳, 없으면 글자 폭 가운데. */
 export function splitTwoLines(text: string): [string, string] | null {
@@ -105,11 +119,9 @@ export function splitTwoLines(text: string): [string, string] | null {
 	let width = 0;
 	chars.forEach((char, index) => {
 		width += charWidth(char);
-		if (index === chars.length - 1) return;
+		if (index === chars.length - 1 || !BREAK.test(char)) return;
 		// 띄어쓰기는 지우고, 구분 기호는 윗줄 끝에 남긴다.
 		const isSpace = /\s/.test(char);
-		const isMark = /[/·・:：,、]/.test(char);
-		if (!isSpace && !isMark) return;
 		const left = isSpace ? width - charWidth(char) : width;
 		const diff = Math.abs(total - width - left);
 		if (!best || diff < best.diff) best = { at: index + 1, skip: isSpace ? 1 : 0, diff };
@@ -139,6 +151,27 @@ export function splitTwoLines(text: string): [string, string] | null {
 	return lines[0] && lines[1] ? lines : null;
 }
 
+/** 폭(em 단위 maxEm)에 들어가는 만큼 윗줄을 채우고 나머지를 돌려준다. 띄어쓰기 등이 뒤쪽 절반에 있으면 거기서 끊는다. */
+export function fillLine(text: string, maxEm: number): [string, string] {
+	const chars = [...text];
+	let width = 0;
+	let end = 0;
+	while (end < chars.length && width + charWidth(chars[end]) <= maxEm) {
+		width += charWidth(chars[end]);
+		end += 1;
+	}
+	if (end >= chars.length) return [text, ''];
+	let cut = end;
+	for (let i = end; i > Math.floor(end / 2); i -= 1) {
+		if (BREAK.test(chars[i - 1]) || BREAK.test(chars[i])) {
+			cut = i;
+			break;
+		}
+	}
+	if (cut === 0) cut = Math.max(end, 1);
+	return [chars.slice(0, cut).join('').trim(), chars.slice(cut).join('').trim()];
+}
+
 export type BoothLabelLayout = {
 	/** 번호 글자 크기(미터 단위), 세로 가운데 y. */
 	number: { text: string; size: number; y: number };
@@ -148,7 +181,7 @@ export type BoothLabelLayout = {
 
 /**
  * 부스 하나의 글자 배치. width·height는 부스 크기(미터, 회전 전), [cx, cy]는 가운데, scale은 1m당 픽셀.
- * 번호가 들어가지 않으면 null.
+ * 번호가 들어가지 않으면 null. 크기는 미터 단위로 돌려준다(SVG 좌표).
  */
 export function layoutBoothLabel(
 	number: string,
@@ -156,74 +189,95 @@ export function layoutBoothLabel(
 	width: number,
 	height: number,
 	[, cy]: [number, number],
-	scale: number,
-	minPx = MIN_LABEL_PX
+	scale: number
 ): BoothLabelLayout | null {
 	if (scale <= 0) return null;
-	const min = minPx / scale;
-	const availW = width * 0.88;
-	const availH = height * 0.86;
-	const hasName = Boolean(name && name.trim());
-	const numberSize = Math.min(
-		NUMBER_MAX_PX / scale,
-		availH * (hasName ? 0.42 : 0.7),
-		availW / Math.max(textEm(number), 1)
-	);
-	if (numberSize < min) return null;
-	const numberBlock = numberSize * 1.15;
+	const boxW = width * scale * 0.88;
+	const boxH = height * scale * 0.86;
+	const numberPx = Math.min(boothNumberPx(scale), boxW / Math.max(textEm(number), 1), boxH / 1.15);
+	if (numberPx < NUMBER_MIN_PX) return null;
+	const numberBlock = numberPx * 1.15;
 
-	let nameLayout: { lines: string[]; size: number } | null = null;
-	if (hasName && name) {
-		const text = name.trim();
-		const roomH = availH - numberBlock;
-		const max = NAME_MAX_PX / scale;
-		const one = Math.min(max, roomH / 1.2, availW / textEm(text));
-		const split = splitTwoLines(text);
-		const two = split
-			? Math.min(max, roomH / 2.4, availW / Math.max(textEm(split[0]), textEm(split[1])))
-			: 0;
-		if (one >= min && one >= two * 0.8) nameLayout = { lines: [text], size: one };
-		else if (split && two >= min) nameLayout = { lines: split, size: two };
-		else if (one >= min) nameLayout = { lines: [text], size: one };
-		else if (split && roomH / 2.4 >= min) {
-			const first = fitLabel(split[0], availW, min);
-			// 윗줄부터 잘리면 아랫줄은 뺀다("세가/ 아…"처럼 끊긴 두 줄이 되지 않게).
-			nameLayout = {
-				lines: first === split[0] ? [first, fitLabel(split[1], availW, min)] : [first],
-				size: min
-			};
-		} else if (roomH / 1.2 >= min) {
-			nameLayout = { lines: [fitLabel(text, availW, min)], size: min };
-		}
-		if (nameLayout) {
-			// 줄인 줄에 남는 글자가 MIN_VISIBLE_CHARS보다 적으면(예: "대…") 그 줄은 그리지 않는다.
-			const keep: string[] = [];
-			for (const line of nameLayout.lines) {
-				if (!line) break;
-				if (line.endsWith('…') && [...line].length - 1 < MIN_VISIBLE_CHARS) break;
-				keep.push(line);
+	let lines: string[] = [];
+	const namePx = boothNamePx(scale);
+	const text = name?.trim() ?? '';
+	const room = boxH - numberBlock;
+	const maxLines = Math.min(2, Math.floor(room / (namePx * 1.2)));
+	const maxEm = boxW / namePx;
+	if (text && maxLines >= 1) {
+		if (textEm(text) <= maxEm) lines = [text];
+		else if (maxLines === 1) lines = [fitLabel(text, maxEm, 1)];
+		else {
+			const split = splitTwoLines(text);
+			if (split && textEm(split[0]) <= maxEm && textEm(split[1]) <= maxEm) lines = split;
+			else {
+				const [first, rest] = fillLine(text, maxEm);
+				lines = rest ? [first, fitLabel(rest, maxEm, 1)] : [first];
 			}
-			// 아랫줄을 뺐으면 윗줄 끝에 이어지는 글이 있다는 표시를 붙인다("세가/" → "세가…").
-			const last = keep.at(-1);
-			if (last && keep.length < nameLayout.lines.length && !last.endsWith('…')) {
-				keep[keep.length - 1] = `${last.replace(/[\s/·・:：,、]+$/u, '')}…`;
-			}
-			nameLayout = keep.length > 0 ? { ...nameLayout, lines: keep } : null;
 		}
+		// 줄인 줄에 남는 글자가 MIN_VISIBLE_CHARS보다 적으면 그 줄부터 그리지 않는다.
+		const keep: string[] = [];
+		for (const line of lines) {
+			if (!line) break;
+			if (line.endsWith('…') && [...line].length - 1 < MIN_VISIBLE_CHARS) break;
+			keep.push(line);
+		}
+		const last = keep.at(-1);
+		if (last && keep.length < lines.length && !last.endsWith('…')) {
+			keep[keep.length - 1] = `${last.replace(/[\s/·・:：,、]+$/u, '')}…`;
+		}
+		lines = keep;
 	}
 
-	const nameBlock = nameLayout ? nameLayout.lines.length * nameLayout.size * 1.2 : 0;
-	const top = cy - (numberBlock + nameBlock) / 2;
+	const lineH = namePx * 1.2;
+	const totalPx = numberBlock + lines.length * lineH;
+	const topPx = -totalPx / 2;
+	const toM = (px: number) => px / scale;
 	return {
-		number: { text: number, size: numberSize, y: top + numberBlock / 2 },
-		name: nameLayout
-			? {
-					size: nameLayout.size,
-					lines: nameLayout.lines.map((line, index) => ({
-						text: line,
-						y: top + numberBlock + nameLayout!.size * 1.2 * (index + 0.5)
-					}))
-				}
-			: null
+		number: { text: number, size: toM(numberPx), y: cy + toM(topPx + numberBlock / 2) },
+		name:
+			lines.length > 0
+				? {
+						size: toM(namePx),
+						lines: lines.map((line, index) => ({
+							text: line,
+							y: cy + toM(topPx + numberBlock + lineH * (index + 0.5))
+						}))
+					}
+				: null
 	};
+}
+
+/** 무대·객석 같은 큰 구역 이름 크기(px) — 확대와 함께 조금 커지되 11~15px. 늘 보인다. */
+export function zoneLabelPx(scale: number): number {
+	return clamp(9 + scale, 11, 15);
+}
+
+/** 시설 아이콘 크기(px) — 13~22px. */
+export function facilityIconPx(scale: number): number {
+	return clamp(6 + 3 * scale, 13, 22);
+}
+
+/**
+ * 무대·객석 같은 구역 이름 — 늘 구역 **안**에 보인다(오너 결정 2026-12-03). zoneLabelPx 크기로 한 줄이
+ * 안 들어가면 글자를 줄여 맞추고, 두 줄로 나누면 더 크게 들어가면 두 줄로 쓴다. 숨기지 않는다.
+ * width·height는 구역 안쪽 크기(미터). 크기는 미터 단위로 돌려준다.
+ */
+export function layoutZoneLabel(
+	text: string,
+	width: number,
+	height: number,
+	scale: number
+): { lines: string[]; size: number } | null {
+	const value = text.trim();
+	if (!value || scale <= 0 || width <= 0 || height <= 0) return null;
+	const max = zoneLabelPx(scale) / scale;
+	const availW = width * 0.9;
+	const availH = height * 0.85;
+	const one = Math.min(max, availW / Math.max(textEm(value), 0.6), availH / 1.2);
+	const split = splitTwoLines(value);
+	const two = split
+		? Math.min(max, availW / Math.max(textEm(split[0]), textEm(split[1])), availH / 2.4)
+		: 0;
+	return split && two > one * 1.15 ? { lines: split, size: two } : { lines: [value], size: one };
 }

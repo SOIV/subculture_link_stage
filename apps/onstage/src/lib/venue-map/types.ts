@@ -44,6 +44,12 @@ export type FeatureKind =
 	| 'ENTRANCE'
 	| 'EXIT'
 	| 'TOILET'
+	| 'TOILET_MALE'
+	| 'TOILET_FEMALE'
+	| 'TOILET_UNISEX'
+	| 'NURSING_ROOM'
+	| 'LOCKER'
+	| 'GATE'
 	| 'STAIRS'
 	| 'ELEVATOR'
 	| 'ESCALATOR'
@@ -59,6 +65,12 @@ export const FEATURE_KINDS: readonly FeatureKind[] = [
 	'ENTRANCE',
 	'EXIT',
 	'TOILET',
+	'TOILET_MALE',
+	'TOILET_FEMALE',
+	'TOILET_UNISEX',
+	'NURSING_ROOM',
+	'LOCKER',
+	'GATE',
 	'STAIRS',
 	'ELEVATOR',
 	'ESCALATOR',
@@ -94,6 +106,8 @@ export type VenueMapFeature = {
 	colorHint?: ColorHint | null;
 	/** 같은 무대의 무대·객석·스탠딩 구역을 묶는 key(예: 'red-stage'). 없으면 null. */
 	group?: string | null;
+	/** 어느 층인지(floors의 key). 없으면 첫 층. */
+	floorKey?: string | null;
 };
 
 /**
@@ -118,6 +132,13 @@ export type VenueMapBooth = {
 	shape: Shape;
 	/** 공식 분류. 없으면 null(목록에서 '기타'), 이 칸이 생기기 전 응답이면 undefined. */
 	category?: VenueMapCategory | null;
+	/**
+	 * 로고 이미지 주소 — 공식 사이트의 이미지 링크(SCLS가 저장하지 않는다). 없으면 null. https만 쓴다.
+	 * 2026-12-03 계약 추가(선택 칸).
+	 */
+	logoUrl?: string | null;
+	/** 어느 층인지(floors의 key). 없으면 첫 층. */
+	floorKey?: string | null;
 };
 
 /** 공식 배치도. imageUrl은 이용 조건이 이미지 표시를 허용한 곳만 있다(기본 null — 그때는 url 링크만). */
@@ -146,7 +167,14 @@ export type VenueMap = {
 	booths: VenueMapBooth[];
 	/** 공식 분류 목록(공식 순서). 이 칸이 생기기 전 응답이면 없다 — sanitizeVenueMap이 빈 배열로 채운다. */
 	categories?: VenueMapCategory[];
+	/**
+	 * 층 목록(아래층부터, 2026-12-03 계약 추가). 이 칸이 없거나 비면 한 층짜리 지도다.
+	 * 층이 둘 이상일 때만 화면에 층 고르는 버튼이 생긴다.
+	 */
+	floors?: VenueMapFloor[];
 };
+
+export type VenueMapFloor = { key: string; name: { ko: string; en: string; ja: string } };
 
 export function knownFeatureKind(kind: string): FeatureKind {
 	return (FEATURE_KINDS as readonly string[]).includes(kind) ? (kind as FeatureKind) : 'OTHER';
@@ -206,6 +234,12 @@ export function isVenueMap(data: unknown): data is VenueMap {
 	);
 }
 
+export function isFloor(value: unknown): value is VenueMapFloor {
+	return isCategory(value);
+}
+
+const optionalKey = (value: unknown) => (typeof value === 'string' && value ? value : null);
+
 export function isCategory(value: unknown): value is VenueMapCategory {
 	if (!isObject(value) || typeof value.key !== 'string' || !value.key) return false;
 	const name = value.name;
@@ -248,7 +282,8 @@ export function sanitizeVenueMap(map: VenueMap): VenueMap {
 				colorHint: (COLOR_HINTS as readonly unknown[]).includes(feature.colorHint)
 					? feature.colorHint
 					: null,
-				group: typeof feature.group === 'string' && feature.group ? feature.group : null
+				group: optionalKey(feature.group),
+				floorKey: optionalKey(feature.floorKey)
 			})),
 		// 분류 모양이 틀리면 그 부스만 분류 없음(null)으로 둔다 — 부스는 버리지 않는다.
 		booths: map.booths
@@ -259,8 +294,14 @@ export function sanitizeVenueMap(map: VenueMap): VenueMap {
 					typeof booth.number === 'string' &&
 					isShape(booth.shape)
 			)
-			.map((booth) => ({ ...booth, category: isCategory(booth.category) ? booth.category : null })),
-		categories: Array.isArray(map.categories) ? map.categories.filter(isCategory) : []
+			.map((booth) => ({
+				...booth,
+				category: isCategory(booth.category) ? booth.category : null,
+				logoUrl: typeof booth.logoUrl === 'string' && booth.logoUrl ? booth.logoUrl : null,
+				floorKey: optionalKey(booth.floorKey)
+			})),
+		categories: Array.isArray(map.categories) ? map.categories.filter(isCategory) : [],
+		floors: Array.isArray(map.floors) ? uniqueByKey(map.floors.filter(isFloor)) : []
 	};
 }
 
@@ -270,4 +311,19 @@ function normalizeLayout(layout: VenueMapLayout): VenueMapLayout {
 		publishedOn: typeof layout.publishedOn === 'string' ? layout.publishedOn : null,
 		imageUrl: typeof layout.imageUrl === 'string' ? layout.imageUrl : null
 	};
+}
+
+function uniqueByKey<T extends { key: string }>(items: T[]): T[] {
+	const seen = new Set<string>();
+	return items.filter((item) => !seen.has(item.key) && seen.add(item.key));
+}
+
+/** 이 시설·부스가 고른 층에 있는지 — floorKey가 없으면 첫 층. 층 목록이 없으면 모두 한 층. */
+export function onFloor(
+	item: { floorKey?: string | null },
+	floor: string | null,
+	firstFloor: string | null
+): boolean {
+	if (floor === null) return true;
+	return (item.floorKey ?? firstFloor) === floor;
 }

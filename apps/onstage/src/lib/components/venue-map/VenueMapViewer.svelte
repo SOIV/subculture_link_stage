@@ -23,7 +23,6 @@
 		lerpView,
 		panBy,
 		scaleLimits,
-		shapeBounds,
 		viewBoxOf,
 		zoomAt,
 		type MapView
@@ -39,6 +38,9 @@
 		selectedId = null,
 		matchIds = null,
 		focusRequest = null,
+		fitRect = null,
+		homeRect = null,
+		onreset,
 		onselect,
 		overlay,
 		cooperative = false,
@@ -52,8 +54,20 @@
 		booths: VenueMapBooth[];
 		selectedId?: string | null;
 		matchIds?: ReadonlySet<string> | null;
-		/** 이 부스로 화면을 옮긴다. seq가 바뀔 때마다 다시 옮긴다(같은 부스를 또 골라도). */
-		focusRequest?: { id: string; seq: number } | null;
+		/**
+		 * 이 범위(부스·무대 등)로 화면을 옮긴다. seq가 바뀔 때마다 다시 옮긴다(같은 것을 또 골라도).
+		 * 이미 더 크게 보고 있으면 배율은 줄이지 않는다(focusView).
+		 */
+		focusRequest?: { rect: MapRect; seq: number } | null;
+		/**
+		 * "지금 보여 줄 범위" — 홀 바로 가기 칩으로 고른 홀이나 지금 층. 바뀌면 그 범위가 꽉 차게 옮기고,
+		 * 움직이기 전에 화면 크기가 바뀌면(지도 칸 높이 변화·회전) 다시 맞춘다. null이면 지도 전체.
+		 */
+		fitRect?: MapRect | null;
+		/** 전체 보기 버튼이 돌아갈 범위(층이 여럿이면 지금 층). null이면 지도 전체. */
+		homeRect?: MapRect | null;
+		/** 전체 보기 버튼을 눌렀을 때(홀 칩을 '전체'로 되돌리게 — 그러면 fitRect가 homeRect가 된다). */
+		onreset?: () => void;
 		onselect: (id: string | null) => void;
 		/** 지도 위에 겹쳐 놓을 것(부스 카드). */
 		overlay?: Snippet;
@@ -103,10 +117,26 @@
 			if (!view || fittedFor !== target || !touched) {
 				if (fittedFor !== target) touched = false;
 				fittedFor = target;
-				view = fitView(target, size);
+				view = clampView(fitView(fitRect ?? target, size), target, scaleLimits(target, size));
 				return;
 			}
 			view = clampView(view, target, scaleLimits(target, size));
+		});
+	});
+
+	// 홀 칩으로 기본 범위가 바뀌면 그 범위로 옮긴다(움직이지 않은 것으로 쳐서 칸 높이가 바뀌면 다시 맞춘다).
+	let lastFitRect: MapRect | null | undefined = undefined;
+	$effect(() => {
+		const rect = fitRect;
+		untrack(() => {
+			if (lastFitRect === undefined || !view || width === 0) {
+				lastFitRect = rect;
+				return;
+			}
+			if (rect === lastFitRect) return;
+			lastFitRect = rect;
+			animateTo(fitView(rect ?? content, screen));
+			touched = false;
 		});
 	});
 
@@ -142,9 +172,8 @@
 		const request = focusRequest;
 		if (!request) return;
 		untrack(() => {
-			const booth = booths.find((item) => item.id === request.id);
-			if (!booth || !view || width === 0) return;
-			animateTo(focusView(view, shapeBounds(booth.shape), screen, limits));
+			if (!view || width === 0) return;
+			animateTo(focusView(view, request.rect, screen, limits));
 		});
 	});
 
@@ -153,7 +182,10 @@
 		animateTo(zoomAt(view, screen, factor, [width / 2, height / 2], limits));
 	}
 	function resetView() {
-		animateTo(fitView(content, screen));
+		// onreset 뒤 fitRect는 homeRect가 된다 — 위 효과가 한 번 더 옮기지 않게 미리 맞춰 둔다.
+		lastFitRect = homeRect;
+		onreset?.();
+		animateTo(fitView(homeRect ?? content, screen));
 		touched = false;
 	}
 
@@ -358,7 +390,7 @@
 
 	<div
 		data-map-ui
-		class="absolute top-3 right-3 flex flex-col divide-y divide-zinc-900/[0.08] overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-white/95 shadow-sm backdrop-blur dark:divide-white/[0.08] dark:border-white/[0.08] dark:bg-zinc-900/95"
+		class="absolute top-2 right-2 flex divide-x divide-y-0 divide-zinc-900/[0.08] overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-white/95 shadow-sm backdrop-blur sm:top-3 sm:right-3 sm:flex-col sm:divide-x-0 sm:divide-y dark:divide-white/[0.08] dark:border-white/[0.08] dark:bg-zinc-900/95"
 	>
 		<button
 			type="button"

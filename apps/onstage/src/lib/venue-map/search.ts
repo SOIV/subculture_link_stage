@@ -1,7 +1,12 @@
 // 부스 번호·이름 검색과 목록 정렬. 행사장에서는 "A12", "a-12", "Ａ－１２"처럼 제각각 입력하므로
 // 번호는 글자·숫자만 남겨 비교하고, 이름은 전각/반각·대소문자·띄어쓰기를 무시한다.
 import type { Locale } from '$lib/i18n';
-import type { VenueMapBooth, VenueMapCategory } from './types';
+import {
+	knownFeatureKind,
+	type VenueMapBooth,
+	type VenueMapCategory,
+	type VenueMapFeature
+} from './types';
 
 /** 전각→반각(NFKC), 소문자, 띄어쓰기 제거. */
 export function normalizeText(value: string): string {
@@ -123,4 +128,35 @@ export function hasCategories(
 	categories: readonly VenueMapCategory[]
 ): boolean {
 	return categories.length > 0 || booths.some((booth) => booth.category);
+}
+
+/** 검색·목록에 나오는 행사 구역 — 무대(이름 없으면 종류 이름)와 이름 있는 구역(객석·포토존 등). */
+export function eventZones(
+	features: readonly VenueMapFeature[]
+): (VenueMapFeature & { kind: 'STAGE' | 'AREA' })[] {
+	return features.filter((feature): feature is VenueMapFeature & { kind: 'STAGE' | 'AREA' } => {
+		const kind = knownFeatureKind(feature.kind);
+		return kind === 'STAGE' || (kind === 'AREA' && Boolean(feature.label));
+	});
+}
+
+/**
+ * 무대·구역 검색(오너 결정 2026-12-03: 검색에 무대 포함). 이름이 검색어로 시작하면 앞, 들어 있으면 뒤.
+ * 이름 없는 무대는 kindName(화면 언어의 '무대')으로 찾는다. 무대가 구역보다 앞.
+ */
+export function searchZones(
+	features: readonly VenueMapFeature[],
+	query: string,
+	kindName: string
+): (VenueMapFeature & { kind: 'STAGE' | 'AREA' })[] {
+	const text = normalizeText(query);
+	if (!text) return [];
+	const ranked: { zone: VenueMapFeature & { kind: 'STAGE' | 'AREA' }; rank: number }[] = [];
+	for (const zone of eventZones(features)) {
+		const name = normalizeText(zone.label ?? kindName);
+		const stage = zone.kind === 'STAGE' ? 0 : 2;
+		if (name.startsWith(text)) ranked.push({ zone, rank: stage });
+		else if (name.includes(text)) ranked.push({ zone, rank: stage + 1 });
+	}
+	return ranked.sort((a, b) => a.rank - b.rank).map((item) => item.zone);
 }
