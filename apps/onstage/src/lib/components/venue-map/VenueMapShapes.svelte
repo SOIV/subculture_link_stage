@@ -4,14 +4,14 @@
 	// VenueMapViewer가 넘겨준다)으로 정한다. 규칙은 $lib/venue-map/labels.ts.
 	//
 	// 그리는 순서: 홀 바깥 구역(로비·통로·건물 밖) → 홀·시설 도형 → 부스 → 부스 글자 → 무대·구역 이름 →
-	// 홀 바깥 구역 이름 → 시설 아이콘(게이트 이름) → 홀 이름.
+	// 시설 아이콘(게이트 이름) → 홀 이름. 홀 바깥 구역은 이름을 적지 않는다(오너 결정 2026-12-03 —
+	// 색·빗금과 범례로만 구분).
 	// 시설은 누를 수 없다(pointer-events 없음) — 계단·에스컬레이터·엘리베이터 아이콘만(tappableIds) 누르면
 	// 이어지는 층을 알려 준다. 부스는 data-booth-id, 그 아이콘은 data-feature-id로 VenueMapViewer가 찾는다.
 	import { t, type Locale } from '$lib/i18n';
 	import {
 		FEATURE_CLASS,
 		OUTDOOR_HATCH_CLASS,
-		OUTSIDE_ZONE_TEXT_CLASS,
 		resolveTones,
 		STAGE_AREA_CLASS,
 		STAGE_CLASS,
@@ -26,8 +26,7 @@
 		gateShortLabel,
 		layoutBoothLabel,
 		layoutZoneLabel,
-		localizeHallName,
-		textEm
+		localizeHallName
 	} from '$lib/venue-map/labels';
 	import {
 		isOutsideZone,
@@ -196,74 +195,6 @@
 		})
 	);
 
-	// 홀 바깥 구역 이름(로비·통로·야외): 구역 가운데에 옅게, 10~13px. 세로로 긴 통로는 세로로 적는다.
-	// 확대를 풀어 9px보다 작아지면 숨긴다(홀 이름·부스가 먼저). 홀 이름·시설 아이콘과 겹치면 구역 안에서
-	// 옆으로(세로 글자는 위아래로) 비켜 놓는다 — 비킬 곳이 없으면 가운데 그대로.
-	type Box = { x: number; y: number; width: number; height: number };
-	const overlaps = (a: Box, b: Box) =>
-		a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-	let outsideLabels = $derived.by(() => {
-		if (scale <= 0) return [];
-		const obstacles: Box[] = [
-			...hallLabels.map((hall) => ({
-				x: hall.x,
-				y: hall.y - hall.size * 0.6,
-				width: textEm(hall.text) * hall.size,
-				height: hall.size * 1.2
-			})),
-			...facilityIcons.map((item) => ({
-				x: item.x - iconSize * 0.6,
-				y: item.y - iconSize * 0.6,
-				width: iconSize * 1.2,
-				height: iconSize * 1.2 + (item.name ? (FACILITY_NAME_PX * 1.8) / scale : 0)
-			}))
-		];
-		return styled.flatMap(({ feature }) => {
-			const kind = knownFeatureKind(feature.kind);
-			if (!isOutsideZone(kind) || !feature.label || feature.shape.type === 'line') return [];
-			const box = innerSize(feature.shape);
-			const vertical = box.height > box.width * 1.5;
-			const along = vertical ? box.height : box.width;
-			const across = vertical ? box.width : box.height;
-			const px = Math.min(13, Math.max(10, 8 + scale), (across * 0.7 * scale) / 1.2);
-			if (px < 9) return [];
-			const size = px / scale;
-			const text = fitLabel(feature.label, along * 0.9, size);
-			if (!text) return [];
-			const length = textEm(text) * size;
-			const [cx, cy] = shapeCenter(feature.shape);
-			const boxAt = (offset: number): Box =>
-				vertical
-					? { x: cx - size * 0.6, y: cy + offset - length / 2, width: size * 1.2, height: length }
-					: { x: cx + offset - length / 2, y: cy - size * 0.6, width: length, height: size * 1.2 };
-			// 가운데 → 오른쪽·왼쪽으로 글자 길이의 절반씩, 구역 안에서만.
-			const room = Math.max(0, (along - length) / 2);
-			const step = Math.max(length * 0.5, 1 / scale);
-			let offset = 0;
-			for (let i = 0; i <= 60; i += 1) {
-				const candidate = i === 0 ? 0 : Math.ceil(i / 2) * step * (i % 2 ? 1 : -1);
-				if (Math.abs(candidate) > room) continue;
-				if (!obstacles.some((item) => overlaps(item, boxAt(candidate)))) {
-					offset = candidate;
-					break;
-				}
-			}
-			const x = vertical ? cx : cx + offset;
-			const y = vertical ? cy + offset : cy;
-			return [
-				{
-					id: feature.id,
-					x,
-					y,
-					size,
-					text,
-					rotate: vertical ? -90 : 0,
-					className: OUTSIDE_ZONE_TEXT_CLASS[kind]
-				}
-			];
-		});
-	});
-
 	let boothCenters = $derived(booths.map((booth) => shapeCenter(booth.shape)));
 	let boothLabels = $derived(
 		booths.map((booth, index) => {
@@ -425,18 +356,6 @@
 				class="pointer-events-none {zone.className}">{line.text}</text
 			>
 		{/each}
-	{/each}
-
-	{#each outsideLabels as zone (zone.id)}
-		<text
-			x={zone.x}
-			y={zone.y}
-			font-size={zone.size}
-			text-anchor="middle"
-			dominant-baseline="central"
-			transform={zone.rotate ? `rotate(${zone.rotate} ${zone.x} ${zone.y})` : undefined}
-			class="pointer-events-none font-semibold tracking-wider {zone.className}">{zone.text}</text
-		>
 	{/each}
 
 	{#each facilityIcons as item (item.id)}
