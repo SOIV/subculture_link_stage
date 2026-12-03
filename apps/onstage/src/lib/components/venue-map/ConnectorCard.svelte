@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 지도에서 누른 계단·에스컬레이터·엘리베이터의 카드 — 이어지는 층을 간단히 알려 주고, 행사가 쓰는 층이면
+	// 지도에서 누른 계단·에스컬레이터·엘리베이터의 카드 — 이어지는 층을 간단히 알려 주고, 층 버튼이 있는 층이면
 	// 그 층으로 바꾸는 버튼을 단다(2단계). 이어지는 층은 다른 층의 같은 자리에 같은 종류가 있는지로 계산한다
 	// ($lib/venue-map/floors.ts). 위치·크기는 BoothCard와 같다(휴대폰 아래, PC 왼쪽 위).
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
@@ -27,7 +27,7 @@
 		current: VenueMapFloor | null;
 		/** 이어지는 다른 층(아래층부터). */
 		connected: VenueMapFloor[];
-		/** 층 버튼이 있는 층(행사가 쓰는 층) key — 이 층들만 바로 가기 버튼. */
+		/** 층 버튼이 있는 층 key — 이 층들만 바로 가기 버튼. */
 		available: ReadonlySet<string>;
 		ongo: (key: string) => void;
 		onclose: () => void;

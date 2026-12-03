@@ -73,8 +73,8 @@
 	let eventHref = $derived(localeHref(locale, `/events/${event.slug}`));
 
 	// --- 층 ---------------------------------------------------------------------------------------
-	// floors가 없으면 모든 시설·부스를 한 층으로 그린다. floorKey가 없는 것은 첫 층. 층 버튼은 첫 층(입구 층)과
-	// 행사가 쓰는 층만, 둘 이상일 때(장소 기본 지도에 2F·3F가 있어도 행사가 1층만 쓰면 버튼 없음 — 2단계).
+	// floors가 없으면 모든 시설·부스를 한 층으로 그린다. floorKey가 없는 것은 첫 층. 층 버튼은 그려진 것이 있는
+	// 층 모두(행사가 안 쓰는 위층도 — 오너 결정 2026-12-03), 둘 이상일 때. 처음 층은 행사가 있는 층.
 	let allFloors = $derived(map?.floors ?? []);
 	let floors = $derived(map ? eventFloors(map) : []);
 	let firstFloor = $derived(allFloors[0]?.key ?? null);

@@ -84,10 +84,12 @@ describe('처음 화면 — 행사 홀 중심', () => {
 });
 
 describe('층 버튼', () => {
-	it('첫 층과 행사가 쓰는 층만(2층 회의실은 행사 없음)', () => {
+	it('그려진 것이 있는 층은 모두(행사가 없는 2층 회의실도), 그려진 것이 없는 층은 빼고', () => {
 		const map = outside();
 		const floors = eventFloors(map);
-		expect(floors.map((floor) => floor.key)).toEqual(['1F', '3F']);
+		expect(floors.map((floor) => floor.key)).toEqual(['1F', '2F', '3F']);
+		const empty = { ...map, features: map.features.filter((f) => f.floorKey !== '2F') };
+		expect(eventFloors(empty).map((floor) => floor.key)).toEqual(['1F', '3F']);
 		expect(startFloor(map, floors)).toBe('1F');
 	});
 
@@ -101,7 +103,7 @@ describe('층 버튼', () => {
 			)
 		};
 		const floors = eventFloors(upper);
-		expect(floors.map((floor) => floor.key)).toEqual(['1F', '3F']);
+		expect(floors.map((floor) => floor.key)).toEqual(['1F', '2F', '3F']);
 		expect(startFloor(upper, floors)).toBe('3F');
 	});
 

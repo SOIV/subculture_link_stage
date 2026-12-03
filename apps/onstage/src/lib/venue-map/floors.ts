@@ -1,7 +1,7 @@
 // 층·처음 화면 계산(2단계 — 홀 바깥과 위층까지 그린 장소 기본 지도). 장소 기본 지도는 로비·통로·건물 밖과
 // 2F·3F까지 있지만, 행사는 보통 홀 몇 개와 한두 층만 쓴다. 그래서
 // - 처음 화면(전체 보기 버튼도)은 '행사 홀 중심': API focus(첫 층만) → 지금 층의 홀(HALL)·부스 → 층 전체.
-// - 층 버튼은 행사가 쓰는 층(부스·무대·행사 구역이 있는 층)과 첫 층(입구 층)만, 둘 이상일 때 보인다.
+// - 층 버튼은 그려진 것이 있는 층(행사가 안 쓰는 위층도), 둘 이상일 때 보인다. 처음 층은 행사가 있는 층.
 // - 계단·에스컬레이터·엘리베이터를 누르면 같은 자리(가까운 곳)에 같은 종류가 있는 다른 층을 알려 준다.
 import { shapeBounds, shapeCenter, unionRects } from './geometry';
 import {
@@ -22,8 +22,9 @@ function isEventFeature(feature: VenueMapFeature): boolean {
 }
 
 /**
- * 화면에 버튼을 보일 층 — 첫 층(입구 층)과 행사가 쓰는 층, 원래 순서(아래층부터). 행사가 쓰는 층을 알 수
- * 없으면(부스·무대가 하나도 없음) 모든 층.
+ * 화면에 버튼을 보일 층 — 그려진 것(시설·부스)이 하나라도 있는 층, 원래 순서(아래층부터). 행사가 쓰지 않는
+ * 위층(로비·화장실·에스컬레이터만 있는 층)도 보인다(오너 결정 2026-12-03 — 위층 시설도 찾아갈 수 있게).
+ * floors 목록에만 있고 그려진 것이 없는 층은 뺀다.
  */
 export function eventFloors(
 	map: Pick<VenueMap, 'floors' | 'features' | 'booths'>
@@ -31,13 +32,9 @@ export function eventFloors(
 	const floors = map.floors ?? [];
 	if (floors.length < 2) return floors;
 	const first = floors[0].key;
-	const used = new Set<string>();
-	for (const booth of map.booths) used.add(booth.floorKey ?? first);
-	for (const feature of map.features) {
-		if (isEventFeature(feature)) used.add(feature.floorKey ?? first);
-	}
-	if (used.size === 0) return floors;
-	return floors.filter((floor) => floor.key === first || used.has(floor.key));
+	const drawn = new Set<string>();
+	for (const item of [...map.booths, ...map.features]) drawn.add(item.floorKey ?? first);
+	return floors.filter((floor) => floor.key === first || drawn.has(floor.key));
 }
 
 /** 처음 보여 줄 층 — 행사가 쓰는 첫 층(입구 층에 행사가 없으면 그 위층), 없으면 첫 층. */
