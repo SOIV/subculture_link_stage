@@ -29,6 +29,7 @@
 		type MapView
 	} from '$lib/venue-map/geometry';
 	import type { MapRect, Point, VenueMapBooth, VenueMapFeature } from '$lib/venue-map/types';
+	import { NO_INSETS, type Insets } from '$lib/venue-map/insets';
 	import VenueMapShapes from './VenueMapShapes.svelte';
 
 	let {
@@ -41,7 +42,8 @@
 		focusRequest = null,
 		fitRect = null,
 		homeRect = null,
-		bottomInset = 0,
+		insets = NO_INSETS,
+		controlsStyle = '',
 		onreset,
 		onselect,
 		overlay,
@@ -69,10 +71,12 @@
 		/** 전체 보기 버튼이 돌아갈 범위(층이 여럿이면 지금 층). null이면 지도 전체. */
 		homeRect?: MapRect | null;
 		/**
-		 * 지도 아래쪽을 덮는 부스 카드 높이(px, 휴대폰). 고른 부스가 카드에 가리면 카드 위 보이는 칸 가운데로
-		 * 비켜 맞춘다(오너 결정 2026-12-03).
+		 * 지도 위를 덮는 화면 요소(시트·부스 카드·칩 줄)가 가리는 폭(px). 전체 보기·부스로 옮기기는 이 안쪽,
+		 * 실제로 보이는 칸을 기준으로 맞춘다. 고른 부스가 아래쪽에 가리면 위로 비켜 맞춘다(오너 결정 2026-12-03).
 		 */
-		bottomInset?: number;
+		insets?: Insets;
+		/** 확대·축소 버튼 묶음 위치를 바꿀 때(앱처럼 보는 휴대폰 지도 — 칩 줄 아래). */
+		controlsStyle?: string;
 		/** 전체 보기 버튼을 눌렀을 때(홀 칩을 '전체'로 되돌리게 — 그러면 fitRect가 homeRect가 된다). */
 		onreset?: () => void;
 		onselect: (id: string | null) => void;
@@ -88,6 +92,37 @@
 
 	let width = $state(0);
 	let height = $state(0);
+	// 보이는 칸 크기(가리는 것 뺀 것).
+	let visible = $derived({
+		width: Math.max(width - insets.left - insets.right, 60),
+		height: Math.max(height - insets.top - insets.bottom, 60)
+	});
+	/** rect가 보이는 칸에 꽉 차게(가운데 점은 보이는 칸 가운데에 rect 가운데가 오도록 옮긴다). */
+	function fitVisible(rect: MapRect, size = screen): MapView {
+		const inner = {
+			width: Math.max(size.width - insets.left - insets.right, 60),
+			height: Math.max(size.height - insets.top - insets.bottom, 60)
+		};
+		return shiftToVisible(fitView(rect, inner));
+	}
+	/** 보이는 칸 가운데에 target.cx·cy가 오도록 지도 가운데 점을 옮긴다. */
+	function shiftToVisible(target: MapView): MapView {
+		return {
+			...target,
+			cx: target.cx - (insets.left - insets.right) / 2 / target.scale,
+			cy: target.cy - (insets.top - insets.bottom) / 2 / target.scale
+		};
+	}
+	/** 가운데 점 한계 — 가리는 폭만큼 지도 범위를 넓혀, 가장자리 부스도 보이는 칸까지 옮길 수 있게. */
+	function paddedContent(scale: number): MapRect {
+		const pad = Math.max(insets.top, insets.right, insets.bottom, insets.left) / scale;
+		return {
+			x: content.x - pad,
+			y: content.y - pad,
+			width: content.width + pad * 2,
+			height: content.height + pad * 2
+		};
+	}
 	let view = $state<MapView | null>(null);
 	let screen = $derived({ width, height });
 	let limits = $derived(scaleLimits(content, screen));
@@ -109,27 +144,31 @@
 
 	function setView(next: MapView) {
 		touched = true;
-		view = clampView(next, content, limits);
+		view = clampView(next, paddedContent(next.scale), limits);
 	}
 
 	// 처음 크기를 알게 되면 전체가 보이게 맞춘다. 움직인 뒤 화면 크기가 바뀌면 보던 곳은 두고 한계만 다시
 	// 맞춘다. 지도 범위가 바뀌면(다른 회차로 이동) 다시 전체 보기.
 	// view는 여기서 읽고 쓰므로 untrack으로 읽는다(아니면 자기가 바꾼 값 때문에 끝없이 다시 돈다).
+	// 가리는 폭(insets)이 바뀌어도(시트를 올리고 내림·칩 줄) 움직이기 전이면 보이는 칸에 다시 맞춘다.
+	// 움직인 뒤 회전·크기 변경이면 보던 가운데·배율을 그대로 둔다.
 	let fittedFor: MapRect | null = null;
 	$effect(() => {
 		const size = { width, height };
 		const target = content;
-		if (size.width === 0 || size.height === 0) return;
+		const edges = `${insets.top} ${insets.right} ${insets.bottom} ${insets.left}`;
+		if (size.width === 0 || size.height === 0 || !edges) return;
 		untrack(() => {
 			if (!view || fittedFor !== target || !touched) {
 				if (fittedFor !== target) touched = false;
 				fittedFor = target;
 				// 홀 칩을 고르면 칸 높이도 바뀐다 — 옛 크기로 돌던 옮기기 애니메이션을 멈추고 새 크기로 맞춘다.
 				stopAnimation();
-				view = clampView(fitView(fitRect ?? target, size), target, scaleLimits(target, size));
+				const fitted = fitVisible(fitRect ?? target, size);
+				view = clampView(fitted, paddedContent(fitted.scale), scaleLimits(target, size));
 				return;
 			}
-			view = clampView(view, target, scaleLimits(target, size));
+			view = clampView(view, paddedContent(view.scale), scaleLimits(target, size));
 		});
 	});
 
@@ -149,7 +188,7 @@
 			// 부스·무대로 옮기면서 칩이 바뀐 것이면(같은 순간에 새 focusRequest) 홀 전체로 옮기지 않는다 —
 			// 바로 아래 효과가 그 부스로 옮긴다.
 			if (focusRequest && focusRequest.seq !== handledFocusSeq) return;
-			animateTo(fitView(rect ?? content, screen));
+			animateTo(fitVisible(rect ?? content));
 			touched = false;
 		});
 	});
@@ -165,11 +204,11 @@
 	function prefersReducedMotion() {
 		return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	}
-	function animateTo(target: MapView, bounds: MapRect = content) {
+	function animateTo(target: MapView) {
 		touched = true;
 		stopAnimation();
 		const from = view;
-		const to = clampView(target, bounds, limits);
+		const to = clampView(target, paddedContent(target.scale), limits);
 		if (!from || prefersReducedMotion()) {
 			view = to;
 			return;
@@ -196,15 +235,8 @@
 		untrack(() => {
 			handledFocusSeq = request.seq;
 			if (!view || width === 0) return;
-			const target = focusView(view, request.rect, screen, limits);
-			// 휴대폰에서 부스 카드가 아래를 덮으면 카드 위 보이는 칸 가운데로.
-			const inset = selectedId ? bottomInset : 0;
-			if (inset > 0) {
-				animateTo(
-					{ ...target, cy: target.cy + inset / 2 / target.scale },
-					{ ...content, height: content.height + inset / target.scale }
-				);
-			} else animateTo(target);
+			// 보이는 칸(시트·카드에 가리지 않는 곳) 가운데로.
+			animateTo(shiftToVisible(focusView(view, request.rect, visible, limits)));
 		});
 	});
 
@@ -212,7 +244,7 @@
 	// 카드 위 보이는 칸 가운데에 둔다. 배율은 그대로. 지도 아래 끝 부스도 올라오게 가운데 점 한계를 늘린다.
 	$effect(() => {
 		const id = selectedId;
-		const inset = bottomInset;
+		const inset = insets.bottom;
 		untrack(() => {
 			if (!id || inset <= 0 || !view || height === 0) return;
 			const booth = booths.find((item) => item.id === id);
@@ -220,12 +252,11 @@
 			const base = animTarget ?? view;
 			const rect = shapeBounds(booth.shape);
 			const bottom = (rect.y + rect.height - base.cy) * base.scale + height / 2;
-			const visible = height - inset;
-			// 카드에 가리거나 카드 바로 위에 붙어 있으면(16px 안쪽) 옮긴다.
-			if (bottom <= visible - 16) return;
+			// 카드·시트에 가리거나 바로 위에 붙어 있으면(16px 안쪽) 옮긴다.
+			if (bottom <= height - inset - 16) return;
 			const centerY = rect.y + rect.height / 2;
-			const cy = centerY - (visible / 2 - height / 2) / base.scale;
-			animateTo({ ...base, cy }, { ...content, height: content.height + inset / base.scale });
+			const visibleMid = insets.top + (height - insets.top - inset) / 2;
+			animateTo({ ...base, cy: centerY - (visibleMid - height / 2) / base.scale });
 		});
 	});
 
@@ -237,7 +268,7 @@
 		// onreset 뒤 fitRect는 homeRect가 된다 — 위 효과가 한 번 더 옮기지 않게 미리 맞춰 둔다.
 		lastFitRect = homeRect;
 		onreset?.();
-		animateTo(fitView(homeRect ?? content, screen));
+		animateTo(fitVisible(homeRect ?? content));
 		touched = false;
 	}
 
@@ -446,6 +477,7 @@
 	     버튼이 헤더 막대 옆으로 삐져나와 헤더 위에 뜬 것처럼 보였다. -->
 	<div
 		data-map-ui
+		style={controlsStyle}
 		class="absolute top-2 right-4 flex divide-x divide-y-0 divide-zinc-900/[0.08] overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-white/95 shadow-sm backdrop-blur max-sm:rounded-lg sm:top-3 sm:right-3 sm:flex-col sm:divide-x-0 sm:divide-y dark:divide-white/[0.08] dark:border-white/[0.08] dark:bg-zinc-900/95 [@media(orientation:landscape)_and_(max-height:540px)]:top-2 [@media(orientation:landscape)_and_(max-height:540px)]:right-2 [@media(orientation:landscape)_and_(max-height:540px)]:rounded-lg"
 	>
 		<button

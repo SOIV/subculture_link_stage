@@ -18,13 +18,18 @@
 		locale,
 		booth,
 		onclose,
-		height = $bindable(0)
+		height = $bindable(0),
+		placement = 'inset-x-3 bottom-3 sm:top-3 sm:right-auto sm:bottom-auto sm:w-80',
+		style = ''
 	}: {
 		locale: Locale;
 		booth: VenueMapBooth;
 		onclose: () => void;
 		/** 카드 높이(px) — 휴대폰에서 지도가 카드에 가린 부스를 비켜 맞출 때 쓴다. */
 		height?: number;
+		/** 위치 클래스(앱처럼 보는 휴대폰 지도는 시트 위·오른쪽 아래). */
+		placement?: string;
+		style?: string;
 	} = $props();
 
 	let href = $derived(safeExternalUrl(booth.url));
@@ -55,8 +60,9 @@
 
 <section
 	bind:clientHeight={height}
+	{style}
 	aria-label={tv(locale, 'venueMap.booth.number', { number: booth.number })}
-	class="absolute inset-x-3 bottom-3 rounded-2xl border border-zinc-900/[0.08] bg-white/95 p-4 shadow-lg backdrop-blur sm:top-3 sm:right-auto sm:bottom-auto sm:w-80 dark:border-white/[0.1] dark:bg-zinc-900/95"
+	class="absolute {placement} rounded-2xl border border-zinc-900/[0.08] bg-white/95 p-4 shadow-lg backdrop-blur dark:border-white/[0.1] dark:bg-zinc-900/95"
 >
 	<div class="flex items-start gap-3">
 		<!-- 로고 칸(48px). 로고가 있으면 흰 바탕에 맞춰 넣고, 없으면 첫 글자. -->

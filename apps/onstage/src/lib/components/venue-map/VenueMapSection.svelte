@@ -4,6 +4,8 @@
 	//
 	// 다만 지도가 그려져 있으면(READY·UPDATING) 화면을 연 뒤 지도 데이터를 미리 받아 둔다. service worker가
 	// 그 응답을 저장하므로, 행사장에서 통신이 끊겨도 지도 페이지가 열린다(데이터 절약 모드면 받지 않는다).
+	// 받은 지도는 움직이지 않는 미리보기로 보여 준다 — 누르면 지도 페이지로 간다(오너 결정 2026-12-03: 상세에서는
+	// 지도를 끌거나 확대하지 않는다. 스크롤하다 지도에 손가락이 걸리지 않게).
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { dev } from '$app/environment';
@@ -11,7 +13,9 @@
 	import MapIcon from '@lucide/svelte/icons/map';
 	import { getEventVenueMap } from '$lib/api';
 	import { localeHref, t, type Locale } from '$lib/i18n';
-	import { hasDrawnMap, type VenueMapStatus } from '$lib/venue-map/types';
+	import { contentBounds } from '$lib/venue-map/geometry';
+	import { hasDrawnMap, onFloor, type VenueMap, type VenueMapStatus } from '$lib/venue-map/types';
+	import VenueMapShapes from './VenueMapShapes.svelte';
 
 	let {
 		locale,
@@ -39,8 +43,37 @@
 		const connection = (navigator as Navigator & { connection?: { saveData?: boolean } })
 			.connection;
 		if (connection?.saveData) return;
-		getEventVenueMap(fetch, slug, locale).catch(() => {});
+		getEventVenueMap(fetch, slug, locale)
+			.then((map) => (preview = map))
+			.catch(() => {});
 	});
+
+	let preview = $state<VenueMap | null>(null);
+	// 첫 층만, 지도 전체가 칸에 들어가게.
+	let shown = $derived.by(() => {
+		if (!preview || !hasDrawnMap(preview.status)) return null;
+		const first = preview.floors?.[0]?.key ?? null;
+		const bounds = contentBounds(preview);
+		if (!bounds) return null;
+		// 홀 이름·시설 아이콘이 도형 바깥(위·옆)에 그려져서 조금 넓게 잡는다.
+		const pad = Math.max(bounds.width, bounds.height) * 0.05;
+		const content = {
+			x: bounds.x - pad,
+			y: bounds.y - pad,
+			width: bounds.width + pad * 2,
+			height: bounds.height + pad * 2
+		};
+		return {
+			content,
+			features: preview.features.filter((item) => onFloor(item, first, first)),
+			booths: preview.booths.filter((item) => onFloor(item, first, first))
+		};
+	});
+	let boxWidth = $state(0);
+	let boxHeight = $state(0);
+	let previewScale = $derived(
+		shown ? Math.min(boxWidth / shown.content.width, boxHeight / shown.content.height) : 1
+	);
 </script>
 
 <section
@@ -67,4 +100,35 @@
 			<ChevronRight class="size-4" aria-hidden="true" />
 		</a>
 	</div>
+	{#if drawn && shown}
+		<a
+			{href}
+			aria-label={t(locale, 'venueMap.preview.label')}
+			class="mt-4 block overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-zinc-200/60 transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:outline-none dark:border-white/[0.08] dark:bg-zinc-950"
+		>
+			<div
+				class="pointer-events-none relative h-44 sm:h-60"
+				bind:clientWidth={boxWidth}
+				bind:clientHeight={boxHeight}
+			>
+				{#if boxWidth > 0}
+					<svg
+						class="absolute inset-0 size-full p-2"
+						viewBox="{shown.content.x} {shown.content.y} {shown.content.width} {shown.content
+							.height}"
+						preserveAspectRatio="xMidYMid meet"
+						aria-hidden="true"
+						font-family="ui-sans-serif, system-ui, sans-serif"
+					>
+						<VenueMapShapes
+							{locale}
+							features={shown.features}
+							booths={shown.booths}
+							scale={previewScale}
+						/>
+					</svg>
+				{/if}
+			</div>
+		</a>
+	{/if}
 </section>

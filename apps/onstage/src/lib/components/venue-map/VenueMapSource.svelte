@@ -8,13 +8,26 @@
 	import type { VenueMapLayout } from '$lib/venue-map/types';
 	import { safeExternalUrl } from '$lib/url';
 
-	let { locale, layout }: { locale: Locale; layout: VenueMapLayout | null } = $props();
+	let {
+		locale,
+		layout,
+		compact = false
+	}: {
+		locale: Locale;
+		layout: VenueMapLayout | null;
+		/** 한 줄로(휴대폰 지도 시트 머리) — 설명 문장은 빼고 배지에 title로만. */
+		compact?: boolean;
+	} = $props();
 
 	let href = $derived(safeExternalUrl(layout?.url));
 	let date = $derived(formatPlainDate(locale, layout?.publishedOn ?? null));
 </script>
 
-<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+<div
+	class="flex flex-wrap items-center gap-y-1.5 text-xs text-zinc-600 dark:text-zinc-400 {compact
+		? 'gap-x-2'
+		: 'gap-x-3'}"
+>
 	<span
 		class="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-1 font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-200"
 		title={t(locale, 'venueMap.unofficialHint')}
@@ -37,4 +50,8 @@
 		</a>
 	{/if}
 </div>
-<p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t(locale, 'venueMap.unofficialHint')}</p>
+{#if !compact}
+	<p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+		{t(locale, 'venueMap.unofficialHint')}
+	</p>
+{/if}

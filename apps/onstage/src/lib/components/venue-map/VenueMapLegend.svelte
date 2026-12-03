@@ -1,6 +1,7 @@
 <script lang="ts">
-	// 지도 아래 범례 — 건물 시설 아이콘만(오너 결정 2026-12-03). 휴대폰은 글자 11px·아이콘 18px·간격 조금 좁게. 무대·행사 구역은 넣지 않는다(지도 위 이름과
-	// 색으로 구분). 이 지도에 실제로 있는 시설만 보인다. 아이콘은 지도 위와 같다(FacilityIconGlyph).
+	// 지도 범례 — 건물 시설 아이콘만(오너 결정 2026-12-03). 무대·행사 구역은 넣지 않는다(지도 위 이름과 색으로
+	// 구분). 이 지도에 실제로 있는 시설만 보인다. 아이콘은 지도 위와 같다(FacilityIconGlyph).
+	// 휴대폰은 글자 11px·아이콘 18px·간격 조금 좁게. 전체 화면·앱처럼 보는 지도에서는 VenueMapLegendToggle이 감싼다.
 	import { t, type Locale } from '$lib/i18n';
 	import { resolveTones } from '$lib/venue-map/colors';
 	import { legendIcons } from '$lib/venue-map/icons';
