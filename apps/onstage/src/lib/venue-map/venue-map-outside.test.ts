@@ -4,7 +4,7 @@ import { demoVenueMap } from './fixtures';
 import { demoOutsideVenueMap } from './fixtures-outside';
 import { doorSegment } from './geometry';
 import { connectedFloors, eventFloors, hallsInUse, homeRect, startFloor } from './floors';
-import { legendIcons, legendZones } from './icons';
+import { facilityIcon, legendIcons, legendZones, mergeToiletIcons } from './icons';
 import { gateShortLabel } from './labels';
 import { isOutsideZone, knownFeatureKind, onFloor, sanitizeVenueMap } from './types';
 
@@ -172,5 +172,34 @@ describe('방 모양 시설·출입구(doors)', () => {
 		expect(spaces.length).toBeGreaterThan(0);
 		expect(legendIcons(spaces)).toEqual([]);
 		expect(legendZones(spaces)).toEqual([]);
+	});
+});
+
+describe('장애인 화장실·화장실 아이콘 합치기', () => {
+	it('TOILET_ACCESSIBLE은 휠체어 아이콘, 범례에 따로', () => {
+		const feature = {
+			id: 'a',
+			kind: 'TOILET_ACCESSIBLE',
+			label: null,
+			shape: { type: 'rect', x: 0, y: 0, width: 3, height: 4 }
+		} as const;
+		expect(knownFeatureKind('TOILET_ACCESSIBLE')).toBe('TOILET_ACCESSIBLE');
+		expect(facilityIcon(feature)).toBe('toiletAccessible');
+		expect(legendIcons([feature])).toEqual(['toiletAccessible']);
+	});
+
+	it('가까운 화장실 아이콘은 하나로(종류가 다르면 화장실), 멀거나 다른 시설은 그대로', () => {
+		const items = [
+			{ id: 'm', icon: 'toiletMale', x: 0, y: 0 },
+			{ id: 'f', icon: 'toiletFemale', x: 3, y: 0 },
+			{ id: 'a', icon: 'toiletAccessible', x: 5, y: 1 },
+			{ id: 's', icon: 'stairs', x: 1, y: 0 },
+			{ id: 'far', icon: 'toiletMale', x: 50, y: 0 }
+		] as const;
+		const merged = mergeToiletIcons(items, 4);
+		expect(merged.map((item) => item.icon)).toEqual(['toilet', 'stairs', 'toiletMale']);
+		expect(merged[0].id).toBe('m+f+a');
+		expect(merged[0].x).toBeCloseTo(8 / 3);
+		expect(mergeToiletIcons(items, 1)).toHaveLength(5);
 	});
 });

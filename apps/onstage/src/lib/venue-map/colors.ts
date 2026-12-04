@@ -86,6 +86,7 @@ export const FEATURE_CLASS: Record<FeatureKind, string> = {
 	TOILET_MALE: ROOM.toilet,
 	TOILET_FEMALE: ROOM.toilet,
 	TOILET_UNISEX: ROOM.toilet,
+	TOILET_ACCESSIBLE: ROOM.toilet,
 	NURSING_ROOM: ROOM.nursing,
 	LOCKER: ROOM.storage,
 	STAIRS: ROOM.move,
@@ -117,6 +118,7 @@ export function doorGapClass(kind: FeatureKind): string {
 		case 'TOILET_MALE':
 		case 'TOILET_FEMALE':
 		case 'TOILET_UNISEX':
+		case 'TOILET_ACCESSIBLE':
 			return GAP.toilet;
 		case 'STAIRS':
 		case 'ELEVATOR':

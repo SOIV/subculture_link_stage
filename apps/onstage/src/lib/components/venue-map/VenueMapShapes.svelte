@@ -26,7 +26,7 @@
 		shapeBounds,
 		shapeCenter
 	} from '$lib/venue-map/geometry';
-	import { facilityIcon, type FacilityIcon } from '$lib/venue-map/icons';
+	import { facilityIcon, mergeToiletIcons, type FacilityIcon } from '$lib/venue-map/icons';
 	import {
 		facilityIconPx,
 		fitLabel,
@@ -222,7 +222,7 @@
 	const GATE_SHORT_MIN_SCALE = 1.5;
 	const FACILITY_NAME_PX = 11;
 	let iconSize = $derived(scale > 0 ? facilityIconPx(scale) / scale : 0);
-	let facilityIcons = $derived(
+	let facilityIconsAll = $derived(
 		styled.flatMap(({ feature, icon }) => {
 			if (!icon || scale <= 0) return [];
 			const [x, y] = shapeCenter(feature.shape);
@@ -245,6 +245,9 @@
 			];
 		})
 	);
+
+	// 붙어 있는 화장실 칸(남·여·공용·장애인)의 아이콘이 겹치면 하나로 합친다(mergeToiletIcons).
+	let facilityIcons = $derived(mergeToiletIcons(facilityIconsAll, iconSize * 1.05));
 
 	// 출입구(doors): 방 모양 시설 벽을 그 자리만 채움색 선으로 지워 틈으로 보인다(네이버 실내 지도처럼).
 	// 틈 길이는 1.4m(확대를 풀면 화면에서 6px 이상), 모든 도형을 그린 뒤 덮어 옆 공간과 맞닿은 벽도 함께 지운다.

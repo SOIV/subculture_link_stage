@@ -2,7 +2,7 @@
 // 나온다(오너 결정 2026-12-03, 실내 지도 앱처럼 알아보기 쉽게). 아이콘은 24×24 칸에 그린 간단한 그림이다
 // (외부 아이콘 글꼴·이미지를 받지 않는다). 무대·행사 구역은 아이콘·범례가 없다 — 지도 위 이름과 색으로 구분.
 // 시설 종류(kind)는 API 계약을 따른다: ENTRANCE는 건물 출입구, GATE는 행사 입장 게이트, TOILET은 남녀 모두·구분
-// 모름, TOILET_MALE·TOILET_FEMALE·TOILET_UNISEX는 따로, NURSING_ROOM은 수유실, LOCKER는 물품보관소.
+// 모름, TOILET_MALE·TOILET_FEMALE·TOILET_UNISEX·TOILET_ACCESSIBLE(장애인)은 따로, NURSING_ROOM은 수유실, LOCKER는 물품보관소.
 import {
 	isOutsideZone,
 	knownFeatureKind,
@@ -19,6 +19,7 @@ export type FacilityIcon =
 	| 'toiletMale'
 	| 'toiletFemale'
 	| 'toiletUnisex'
+	| 'toiletAccessible'
 	| 'info'
 	| 'firstAid'
 	| 'nursing'
@@ -37,6 +38,7 @@ export const FACILITY_ICON_ORDER: readonly FacilityIcon[] = [
 	'toiletMale',
 	'toiletFemale',
 	'toiletUnisex',
+	'toiletAccessible',
 	'info',
 	'firstAid',
 	'nursing',
@@ -87,6 +89,12 @@ export const ICON_PARTS: Record<FacilityIcon, IconPart[]> = {
 	],
 	// 남녀 공용: 칸막이 없이 나란히
 	toiletUnisex: [MAN_HEAD_L, MAN_BODY_L, WOMAN_HEAD_R, WOMAN_BODY_R],
+	// 장애인 화장실: 휠체어 탄 사람(머리·몸·팔, 바퀴 호)
+	toiletAccessible: [
+		{ d: circle(10.5, 3.8, 2.1), mode: 'fill' },
+		{ d: 'M10.5 7.5v6.5h5.5l2.5 5.5M10.5 10.5h4.5', mode: 'stroke' },
+		{ d: 'M7.5 11.8a5.6 5.6 0 1 0 7.8 6.8', mode: 'stroke' }
+	],
 	info: [
 		{ d: circle(12, 5.5, 2), mode: 'fill' },
 		{ d: 'M9.5 10h4v8.5h1.5V21h-6v-2.5h1.5v-6h-1z', mode: 'fill' }
@@ -127,6 +135,7 @@ export const ICON_BADGE_CLASS: Record<FacilityIcon, string> = {
 	toiletMale: 'fill-sky-600 dark:fill-sky-500',
 	toiletFemale: 'fill-sky-600 dark:fill-sky-500',
 	toiletUnisex: 'fill-sky-600 dark:fill-sky-500',
+	toiletAccessible: 'fill-sky-600 dark:fill-sky-500',
 	info: 'fill-amber-400 dark:fill-amber-400',
 	firstAid: 'fill-rose-600 dark:fill-rose-500',
 	nursing: 'fill-pink-500 dark:fill-pink-400',
@@ -168,6 +177,8 @@ export function facilityIcon(
 			return 'toiletFemale';
 		case 'TOILET_UNISEX':
 			return 'toiletUnisex';
+		case 'TOILET_ACCESSIBLE':
+			return 'toiletAccessible';
 		case 'NURSING_ROOM':
 			return 'nursing';
 		case 'LOCKER':
@@ -215,4 +226,65 @@ export function legendZones(features: readonly VenueMapFeature[]): OutsideZoneKi
 		if (isOutsideZone(kind) && feature.shape.type !== 'line') present.add(kind);
 	}
 	return OUTSIDE_ZONE_KINDS.filter((kind) => present.has(kind));
+}
+
+const TOILET_ICONS: ReadonlySet<FacilityIcon> = new Set([
+	'toilet',
+	'toiletMale',
+	'toiletFemale',
+	'toiletUnisex',
+	'toiletAccessible'
+]);
+
+/**
+ * 붙어 있는 화장실 아이콘 합치기 — 남·여·공용·장애인 화장실 칸이 붙어 있으면 축소했을 때 아이콘이 겹쳐 같은
+ * 그림이 여러 번 보인다(오너 지적 2026-12-04). 화면에서 서로 minDist(지도 단위)보다 가까운 화장실 아이콘을 한
+ * 묶음으로 보고, 묶음이 둘 이상이면 가운데에 아이콘 하나(모두 같은 종류면 그 종류, 아니면 '화장실')만 남긴다.
+ * 확대하면 다시 칸마다 보인다. 화장실이 아닌 아이콘은 그대로.
+ */
+export function mergeToiletIcons<
+	T extends { id: string; icon: FacilityIcon; x: number; y: number }
+>(items: readonly T[], minDist: number): T[] {
+	const toilets = items.filter((item) => TOILET_ICONS.has(item.icon));
+	if (toilets.length < 2 || minDist <= 0) return [...items];
+	// 가까운 것끼리 묶기(묶음 안 아무 것과 가까우면 같은 묶음).
+	const group = new Map<string, number>();
+	const groups: T[][] = [];
+	for (const item of toilets) {
+		const near = groups.findIndex((members) =>
+			members.some((other) => Math.hypot(other.x - item.x, other.y - item.y) < minDist)
+		);
+		if (near >= 0) {
+			groups[near].push(item);
+			group.set(item.id, near);
+		} else {
+			group.set(item.id, groups.length);
+			groups.push([item]);
+		}
+	}
+	const out: T[] = [];
+	const emitted = new Set<number>();
+	for (const item of items) {
+		const index = group.get(item.id);
+		if (index === undefined) {
+			out.push(item);
+			continue;
+		}
+		const members = groups[index];
+		if (members.length === 1) {
+			out.push(item);
+			continue;
+		}
+		if (emitted.has(index)) continue;
+		emitted.add(index);
+		const same = members.every((member) => member.icon === members[0].icon);
+		out.push({
+			...members[0],
+			id: members.map((member) => member.id).join('+'),
+			icon: same ? members[0].icon : 'toilet',
+			x: members.reduce((sum, member) => sum + member.x, 0) / members.length,
+			y: members.reduce((sum, member) => sum + member.y, 0) / members.length
+		});
+	}
+	return out;
 }

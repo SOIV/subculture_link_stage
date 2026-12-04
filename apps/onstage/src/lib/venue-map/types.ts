@@ -40,6 +40,7 @@ export type Shape = RectShape | PolygonShape | CircleShape | LineShape;
  * 시설 종류. 앞으로 늘 수 있어서 모르는 값은 OTHER처럼 그린다.
  * 홀 바깥 구역(2단계 계약, 2026-12-03): LOBBY = 실내 로비·앞쪽 통로, CORRIDOR = 뒤쪽 서비스 통로,
  * OUTDOOR = 건물 밖(광장·보행로). 게이트는 GATE + label('1A GATE' 등).
+ * TOILET_ACCESSIBLE(2026-12-04): 장애인 화장실(휠체어 아이콘).
  * OTHER_SPACE(2026-12-03): 방문객이 쓰지 않는 방(사무실·수납고 등) — 이름 없는 회색 덩어리, 범례에 없다.
  */
 export type FeatureKind =
@@ -55,6 +56,7 @@ export type FeatureKind =
 	| 'TOILET_MALE'
 	| 'TOILET_FEMALE'
 	| 'TOILET_UNISEX'
+	| 'TOILET_ACCESSIBLE'
 	| 'NURSING_ROOM'
 	| 'LOCKER'
 	| 'GATE'
@@ -80,6 +82,7 @@ export const FEATURE_KINDS: readonly FeatureKind[] = [
 	'TOILET_MALE',
 	'TOILET_FEMALE',
 	'TOILET_UNISEX',
+	'TOILET_ACCESSIBLE',
 	'NURSING_ROOM',
 	'LOCKER',
 	'GATE',
