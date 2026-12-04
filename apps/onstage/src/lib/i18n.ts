@@ -154,10 +154,14 @@ const ko = {
 	'ticket.priceTbd': '가격 미정',
 
 	'role.HOST': '주최',
+	'role.HOST_COMPANY': '주최사',
 	'role.CO_HOST': '공동 주최',
 	'role.SPONSOR': '후원',
 	'role.MAIN_SPONSOR': '메인 스폰서',
 	'role.SUPERVISOR': '주관',
+	'role.OFFICIAL_SPONSOR': '공식 스폰서',
+	// 화면이 아직 모르는 역할이 API에서 올 때 키 대신 보이는 무난한 이름
+	'role.OTHER': '참여',
 
 	'search.placeholder': '행사 이름 검색',
 	'search.button': '검색',
@@ -547,10 +551,13 @@ const ja: Record<keyof typeof ko, string> = {
 	'ticket.priceTbd': '料金未定',
 
 	'role.HOST': '主催',
+	'role.HOST_COMPANY': '主催社',
 	'role.CO_HOST': '共同主催',
 	'role.SPONSOR': '後援',
 	'role.MAIN_SPONSOR': 'メインスポンサー',
 	'role.SUPERVISOR': '主管',
+	'role.OFFICIAL_SPONSOR': 'オフィシャルスポンサー',
+	'role.OTHER': '参加',
 
 	'search.placeholder': 'イベント名で検索',
 	'search.button': '検索',
@@ -945,10 +952,13 @@ const en: Record<keyof typeof ko, string> = {
 	'ticket.priceTbd': 'Price TBA',
 
 	'role.HOST': 'Host',
+	'role.HOST_COMPANY': 'Organizing company',
 	'role.CO_HOST': 'Co-host',
 	'role.SPONSOR': 'Sponsor',
 	'role.MAIN_SPONSOR': 'Main sponsor',
 	'role.SUPERVISOR': 'Supervisor',
+	'role.OFFICIAL_SPONSOR': 'Official sponsor',
+	'role.OTHER': 'Participant',
 
 	'search.placeholder': 'Search events',
 	'search.button': 'Search',

@@ -21,6 +21,7 @@
 	} from '$lib/format';
 	import { localeHref, t } from '$lib/i18n';
 	import { venueMapLinks } from '$lib/map';
+	import { organizerRoleLabel } from '$lib/organizers';
 	import { eventJsonLd, jsonLdScript } from '$lib/seo';
 	import { accentColor } from '$lib/theme';
 	import { needsTranslationReview } from '$lib/translation';
@@ -227,7 +228,7 @@
 					{#each event.organizers as organizer (organizer.id)}
 						<li>
 							<span class="font-medium">{organizer.name}</span>
-							<span class="text-zinc-400">· {t(locale, `role.${organizer.role}`)}</span>
+							<span class="text-zinc-400">· {organizerRoleLabel(locale, organizer.role)}</span>
 						</li>
 					{/each}
 				</ul>

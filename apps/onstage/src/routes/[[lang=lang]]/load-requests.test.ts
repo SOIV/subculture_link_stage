@@ -58,7 +58,9 @@ describe('메인·행사 일정 목록·행사 상세 load', () => {
 
 	it('행사 상세는 행사·태그·시리즈 목록 3회', async () => {
 		const { calls, fetchFn } = fakeApi((path) =>
-			path === '/v1/events/agf-2026' ? ok({ slug: 'agf-2026', schedules: [] }) : list()
+			path === '/v1/events/agf-2026'
+				? ok({ slug: 'agf-2026', schedules: [], organizers: [] })
+				: list()
 		);
 		await loadEvent(event(fetchFn, { slug: 'agf-2026' }));
 		expect(calls.sort()).toEqual(['/v1/event-series', '/v1/events/agf-2026', '/v1/tags']);

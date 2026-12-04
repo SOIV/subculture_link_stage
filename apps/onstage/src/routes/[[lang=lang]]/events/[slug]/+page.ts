@@ -1,6 +1,7 @@
 import { dev } from '$app/environment';
 import { error } from '@sveltejs/kit';
 import { emptyList, getEvent, listEventSeries, listTagGroups, orFallback } from '$lib/api';
+import { sortOrganizers } from '$lib/organizers';
 import { metaDescription, type PageSeo } from '$lib/seo';
 import type { PageLoad } from './$types';
 
@@ -14,6 +15,9 @@ export const load: PageLoad = async ({ fetch, parent, params, url }) => {
 		orFallback(listEventSeries(fetch, locale), emptyList())
 	]);
 	if (!event) error(404, '행사를 찾을 수 없습니다 / イベントが見つかりません / Event not found');
+
+	// 주최 칸은 역할 묶음 순서(주최 → 주최사 → 공동 주최 → 주관 → 스폰서·후원)로 보여 준다.
+	event.organizers = sortOrganizers(event.organizers);
 
 	// 개발 서버에서만: ?mapDemo=…면 행사장 지도 칸을 가짜 상태로 보여 준다(지도 페이지와 같은 값,
 	// $lib/venue-map/fixtures.ts). 운영 빌드에서는 이 분기가 빠진다.

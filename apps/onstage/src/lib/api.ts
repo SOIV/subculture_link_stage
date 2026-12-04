@@ -116,12 +116,25 @@ export type TicketChannel = {
 	note: string | null;
 };
 
+/**
+ * 행사에 연결된 주최·후원 단체 한 줄. role은 OrganizerRole 중 하나지만 API가 새 역할을 먼저 낼 수 있어
+ * string으로 받는다($lib/organizers의 organizerRoleLabel이 모르는 값을 무난하게 처리한다).
+ * oneOff는 위원회처럼 한 행사에만 쓰려고 등록한 주최(이 칸이 생기기 전 응답에는 없고, 없으면 false).
+ */
+export type EventOrganizer = {
+	id: string;
+	slug: string;
+	name: string;
+	role: string;
+	oneOff?: boolean;
+};
+
 // venue만 상세 형태(주소·좌표 포함)로 넓히고, 상세에서만 권종·예매처(ticket)를 준다(scls-platform의
 // toPublicEventDetail과 대응).
 export type EventDetail = Omit<EventSummary, 'venue'> & {
 	venue: EventVenueDetail | null;
 	description: string | null;
-	organizers: { id: string; slug: string; name: string; role: string }[];
+	organizers: EventOrganizer[];
 	urls: { type: EventUrlType; url: string; label: string | null; isPrimary: boolean }[];
 	ticket: { types: TicketType[]; channels: TicketChannel[] };
 	/**
