@@ -70,8 +70,8 @@
 	let previewScale = $derived(
 		shown ? Math.min(boxWidth / shown.content.width, boxHeight / shown.content.height) : 1
 	);
-	// 칸 비율을 홀 범위에 맞춰 그림이 칸 너비를 채우게 한다(너무 길쭉·납작해지지 않게 1.3~2.4로 제한).
-	// 지도를 받기 전에는 16:9. 옆 칸이 더 높으면 칸이 늘어나고, 위아래 남는 자리에는 로비·통로가 보인다.
+	// 좁은 화면의 칸 비율 — 홀 범위에 맞춰 그림이 칸 너비를 채우게 한다(너무 길쭉·납작해지지 않게 1.3~2.4로
+	// 제한, 지도를 받기 전에는 16:9). 칸 비율이 홀과 달라 남는 자리에는 같은 층의 로비·통로가 조금 보인다.
 	let previewRatio = $derived(
 		shown ? Math.min(2.4, Math.max(1.3, shown.content.width / shown.content.height)) : 16 / 9
 	);
@@ -106,13 +106,14 @@
 	</div>
 	{#if drawn}
 		<!-- 지도를 받기 전·못 받았을 때(데이터 절약 모드 등)도 같은 자리를 지키고, 눌러서 지도 페이지로 갈 수 있다.
-		     높이는 홀 비율(previewRatio)로 정하고, 넓은 화면 두 칸 배치에서 옆 칸이 더 높으면 그만큼 늘어난다. -->
+		     좁은 화면(쌓인 배치)에서는 높이를 홀 비율(previewRatio)로 정한다. 넓은 화면(md~)은 행사 상세에서 언제나
+		     장소·주최 옆 두 칸 배치라, 비율 칸을 숨기고 왼쪽 열이 정한 카드 높이의 남는 부분을 채운다. -->
 		<a
 			{href}
 			aria-label={t(locale, 'venueMap.preview.label')}
-			class="relative mt-4 block flex-1 overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-zinc-200/60 transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:outline-none dark:border-white/[0.08] dark:bg-zinc-950"
+			class="relative mt-4 block min-h-0 flex-1 overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-zinc-200/60 transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:outline-none dark:border-white/[0.08] dark:bg-zinc-950"
 		>
-			<div style:aspect-ratio={previewRatio}></div>
+			<div class="md:hidden" style:aspect-ratio={previewRatio}></div>
 			<div
 				class="pointer-events-none absolute inset-0"
 				bind:clientWidth={boxWidth}

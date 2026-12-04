@@ -143,8 +143,8 @@
 	</section>
 {/snippet}
 
-{#snippet organizersCard()}
-	<section class={infoCardClass}>
+{#snippet organizersCard(extraClass = '')}
+	<section class="{infoCardClass} {extraClass}">
 		<h2 class={sectionHeadingClass}>
 			<Mic class="size-4" aria-hidden="true" />{t(locale, 'detail.organizers')}
 		</h2>
@@ -244,13 +244,14 @@
 	</p>
 
 	{#if mapBeside && venueMapStatus}
-		<!-- 넓은 화면: 왼쪽에 장소·주최(제목·설명과 같은 읽는 순서), 오른쪽에 배치도 미리보기. 두 칸은 가로 1:1(오너 피드백 2026-12-05), 같은 높이로
-		     늘어나고(미리보기가 남는 높이를 채움) — 장소·주최는 한 칸에 위아래로 쌓는다.
+		<!-- 넓은 화면: 왼쪽에 장소·주최(제목·설명과 같은 읽는 순서), 오른쪽에 배치도 미리보기, 가로 1:1.
+		     높이는 왼쪽 열이 정한다(오너 피드백 2026-12-05) — 장소는 내용만큼, 주최는 최소 높이(md:min-h-48)에
+		     내용이 많으면 늘어나고, 오른쪽 카드 아래 선은 왼쪽 열 아래 선과 맞으며 미리보기 그림이 그 높이를 채운다.
 		     좁은 화면: 장소·주최 → 배치도 순으로 쌓인다. 장소 바로 옆·아래 — 행사장에서 부스를 찾는 사람이 가장 먼저 찾는 곳. -->
 		<div class="grid gap-4 md:grid-cols-2">
-			<div class="grid gap-4 sm:grid-cols-2 md:grid-cols-1">
+			<div class="grid content-start gap-4 sm:grid-cols-2 md:grid-cols-1">
 				{@render venueCard()}
-				{@render organizersCard()}
+				{@render organizersCard('md:min-h-48')}
 			</div>
 			<VenueMapSection {locale} slug={event.slug} status={venueMapStatus} />
 		</div>
