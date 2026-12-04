@@ -244,10 +244,10 @@
 	</p>
 
 	{#if mapBeside && venueMapStatus}
-		<!-- 넓은 화면: 왼쪽에 장소·주최(제목·설명과 같은 읽는 순서), 오른쪽에 배치도 미리보기. 두 칸은 같은 높이로
-		     늘어나고(미리보기가 남는 높이를 채움), 태블릿 폭에서는 장소·주최를 한 칸에 위아래로 쌓는다.
+		<!-- 넓은 화면: 왼쪽에 장소·주최(제목·설명과 같은 읽는 순서), 오른쪽에 배치도 미리보기. 두 칸은 가로 1:1(오너 피드백 2026-12-05), 같은 높이로
+		     늘어나고(미리보기가 남는 높이를 채움) — 장소·주최는 한 칸에 위아래로 쌓는다.
 		     좁은 화면: 장소·주최 → 배치도 순으로 쌓인다. 장소 바로 옆·아래 — 행사장에서 부스를 찾는 사람이 가장 먼저 찾는 곳. -->
-		<div class="grid gap-4 md:grid-cols-2 lg:grid-cols-[2fr_3fr]">
+		<div class="grid gap-4 md:grid-cols-2">
 			<div class="grid gap-4 sm:grid-cols-2 md:grid-cols-1">
 				{@render venueCard()}
 				{@render organizersCard()}

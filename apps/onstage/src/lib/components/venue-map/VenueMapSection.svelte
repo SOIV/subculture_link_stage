@@ -14,6 +14,7 @@
 	import { getEventVenueMap } from '$lib/api';
 	import { localeHref, t, type Locale } from '$lib/i18n';
 	import { contentBounds } from '$lib/venue-map/geometry';
+	import { eventFloors, homeRect, startFloor } from '$lib/venue-map/floors';
 	import { hasDrawnMap, onFloor, type VenueMap, type VenueMapStatus } from '$lib/venue-map/types';
 	import VenueMapShapes from './VenueMapShapes.svelte';
 
@@ -49,30 +50,30 @@
 	});
 
 	let preview = $state<VenueMap | null>(null);
-	// 첫 층만, 지도 전체가 칸에 들어가게.
+	// 행사가 쓰는 층에서, 지도 페이지 처음 화면과 같은 '행사 홀 중심' 범위(homeRect — 쓰는 홀만)를 칸에 맞춰
+	// 확대한다(오너 피드백 2026-12-05). 칸 비율이 홀과 달라 남는 자리에는 같은 층의 로비·통로가 보이고, 칸 밖은
+	// 잘린다 — 빈 여백 대신 그림이 칸을 채운다. 홀 정보가 없으면 지도 전체.
 	let shown = $derived.by(() => {
 		if (!preview || !hasDrawnMap(preview.status)) return null;
 		const first = preview.floors?.[0]?.key ?? null;
-		const bounds = contentBounds(preview);
-		if (!bounds) return null;
-		// 홀 이름·시설 아이콘이 도형 바깥(위·옆)에 그려져서 조금 넓게 잡는다.
-		const pad = Math.max(bounds.width, bounds.height) * 0.05;
-		const content = {
-			x: bounds.x - pad,
-			y: bounds.y - pad,
-			width: bounds.width + pad * 2,
-			height: bounds.height + pad * 2
-		};
+		const floor = startFloor(preview, eventFloors(preview));
+		const content = homeRect(preview, floor, first) ?? contentBounds(preview);
+		if (!content) return null;
 		return {
 			content,
-			features: preview.features.filter((item) => onFloor(item, first, first)),
-			booths: preview.booths.filter((item) => onFloor(item, first, first))
+			features: preview.features.filter((item) => onFloor(item, floor, first)),
+			booths: preview.booths.filter((item) => onFloor(item, floor, first))
 		};
 	});
 	let boxWidth = $state(0);
 	let boxHeight = $state(0);
 	let previewScale = $derived(
 		shown ? Math.min(boxWidth / shown.content.width, boxHeight / shown.content.height) : 1
+	);
+	// 칸 비율을 홀 범위에 맞춰 그림이 칸 너비를 채우게 한다(너무 길쭉·납작해지지 않게 1.3~2.4로 제한).
+	// 지도를 받기 전에는 16:9. 옆 칸이 더 높으면 칸이 늘어나고, 위아래 남는 자리에는 로비·통로가 보인다.
+	let previewRatio = $derived(
+		shown ? Math.min(2.4, Math.max(1.3, shown.content.width / shown.content.height)) : 16 / 9
 	);
 </script>
 
@@ -105,12 +106,13 @@
 	</div>
 	{#if drawn}
 		<!-- 지도를 받기 전·못 받았을 때(데이터 절약 모드 등)도 같은 자리를 지키고, 눌러서 지도 페이지로 갈 수 있다.
-		     휴대폰(쌓인 배치)에서는 최소 높이 그대로, 넓은 화면 두 칸 배치에서는 옆 칸 높이만큼 늘어난다. -->
+		     높이는 홀 비율(previewRatio)로 정하고, 넓은 화면 두 칸 배치에서 옆 칸이 더 높으면 그만큼 늘어난다. -->
 		<a
 			{href}
 			aria-label={t(locale, 'venueMap.preview.label')}
-			class="relative mt-4 block min-h-44 flex-1 overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-zinc-200/60 transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:outline-none sm:min-h-60 md:min-h-48 dark:border-white/[0.08] dark:bg-zinc-950"
+			class="relative mt-4 block flex-1 overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-zinc-200/60 transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:outline-none dark:border-white/[0.08] dark:bg-zinc-950"
 		>
+			<div style:aspect-ratio={previewRatio}></div>
 			<div
 				class="pointer-events-none absolute inset-0"
 				bind:clientWidth={boxWidth}
@@ -118,7 +120,7 @@
 			>
 				{#if shown && boxWidth > 0}
 					<svg
-						class="absolute inset-0 size-full p-2"
+						class="absolute inset-0 size-full"
 						viewBox="{shown.content.x} {shown.content.y} {shown.content.width} {shown.content
 							.height}"
 						preserveAspectRatio="xMidYMid meet"
