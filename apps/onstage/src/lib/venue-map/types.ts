@@ -129,7 +129,29 @@ export type VenueMapFeature = {
 	 * 화면이 그 자리 벽을 틈으로 비워 보여 준다. 없으면 null.
 	 */
 	doors?: Point[] | null;
+	/**
+	 * 어느 지도에서 온 시설인지(화면이 기대하는 선택 칸, 2026-12-04) — 'EVENT'는 행사 배치도(행사 운영 시설:
+	 * 메이크업 탈의실·참가사 라운지·행사 물품보관소 등), 'VENUE'는 장소 기본 지도(건물 시설). 없거나 모르는
+	 * 값이면 null — 건물 시설처럼 그린다(이 칸이 생기기 전 응답).
+	 */
+	source?: FeatureSource | null;
 };
+
+export type FeatureSource = 'EVENT' | 'VENUE';
+const FEATURE_SOURCES: readonly FeatureSource[] = ['EVENT', 'VENUE'];
+
+/**
+ * 행사 시설 — 행사 배치도에서 온 시설(종류와 상관없이, 예: OTHER '메이크업 탈의실', LOCKER '물품보관소').
+ * 건물 시설(아이콘·회색)과 달리 행사 쪽 색 + 이름으로 그리고, 범례도 '행사 시설'로 따로 묶는다. 무대·행사
+ * 구역(STAGE·AREA)과 선(구분선)은 원래 행사 쪽 모양이라 넣지 않는다. 부스 목록·검색에는 넣지 않는다.
+ */
+export function isEventFacility(
+	feature: Pick<VenueMapFeature, 'kind' | 'shape' | 'source'>
+): boolean {
+	if (feature.source !== 'EVENT' || feature.shape.type === 'line') return false;
+	const kind = knownFeatureKind(feature.kind);
+	return kind !== 'STAGE' && kind !== 'AREA';
+}
 
 /**
  * 부스의 공식 분류(게임·애니메이션 등 — 공식 배치도·부스 안내의 분류). 2026-12-03 계약 추가(선택 칸):
@@ -310,7 +332,10 @@ export function sanitizeVenueMap(map: VenueMap): VenueMap {
 					: null,
 				group: optionalKey(feature.group),
 				doors: Array.isArray(feature.doors) ? feature.doors.filter(isPoint) : null,
-				floorKey: optionalKey(feature.floorKey)
+				floorKey: optionalKey(feature.floorKey),
+				source: (FEATURE_SOURCES as readonly unknown[]).includes(feature.source)
+					? feature.source
+					: null
 			})),
 		// 분류 모양이 틀리면 그 부스만 분류 없음(null)으로 둔다 — 부스는 버리지 않는다.
 		booths: map.booths

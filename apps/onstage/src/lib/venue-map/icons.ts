@@ -4,6 +4,7 @@
 // 시설 종류(kind)는 API 계약을 따른다: ENTRANCE는 건물 출입구, GATE는 행사 입장 게이트, TOILET은 남녀 모두·구분
 // 모름, TOILET_MALE·TOILET_FEMALE·TOILET_UNISEX·TOILET_ACCESSIBLE(장애인)은 따로, NURSING_ROOM은 수유실, LOCKER는 물품보관소.
 import {
+	isEventFacility,
 	isOutsideZone,
 	knownFeatureKind,
 	OUTSIDE_ZONE_KINDS,
@@ -159,9 +160,10 @@ const STORAGE = /보관|짐|storage|cloak|locker|luggage|クローク|ロッカ�
  * 엘리베이터)과 이름 있는 기타 시설. 옛 응답(OTHER + 이름)도 이름으로 수유실·물품보관소를 알아본다. 홀·벽·기둥·무대·행사 구역·선(구분선)은 null.
  */
 export function facilityIcon(
-	feature: Pick<VenueMapFeature, 'kind' | 'label' | 'shape'>
+	feature: Pick<VenueMapFeature, 'kind' | 'label' | 'shape' | 'source'>
 ): FacilityIcon | null {
-	if (feature.shape.type === 'line') return null;
+	// 행사 시설은 아이콘 없이 행사 쪽 색 + 이름(건물 시설 범례와 섞이지 않게).
+	if (feature.shape.type === 'line' || isEventFacility(feature)) return null;
 	switch (knownFeatureKind(feature.kind)) {
 		case 'ENTRANCE':
 			return 'entrance';
@@ -216,6 +218,26 @@ export function legendIcons(
 		if (icon) present.add(icon);
 	}
 	return FACILITY_ICON_ORDER.filter((icon) => present.has(icon));
+}
+
+/**
+ * 범례의 '행사 시설' 묶음 — 이 지도에 있는 행사 시설 이름(같은 이름은 한 번, 보내 준 순서). 이름이 없으면
+ * 종류 이름을 쓰도록 null 대신 kind를 돌려준다. 무대 색을 받은 것(toned)은 뺀다.
+ */
+export function legendEventFacilities(
+	features: readonly VenueMapFeature[],
+	toned: ReadonlySet<string> = new Set()
+): { key: string; label: string | null; kind: string }[] {
+	const seen = new Set<string>();
+	const out: { key: string; label: string | null; kind: string }[] = [];
+	for (const feature of features) {
+		if (toned.has(feature.id) || !isEventFacility(feature)) continue;
+		const key = feature.label ?? `kind:${knownFeatureKind(feature.kind)}`;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		out.push({ key, label: feature.label, kind: knownFeatureKind(feature.kind) });
+	}
+	return out;
 }
 
 /** 범례에 넣을 홀 바깥 구역(로비·뒤쪽 통로·건물 밖) — 이 지도에 있는 것만, 정해진 순서. */

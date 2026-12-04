@@ -99,6 +99,16 @@ export const FEATURE_CLASS: Record<FeatureKind, string> = {
 	OTHER: FACILITY_SHAPE
 };
 
+/**
+ * 행사 시설(행사 배치도에서 온 메이크업 탈의실·참가사 라운지·행사 물품보관소 등 — isEventFacility) — 건물 시설의
+ * 회색·아이콘 대신 행사 쪽(무대 기본 보라) 색을 옅게 채우고 안에 이름. 고른 부스 표시(진한 보라 채움)와
+ * 헷갈리지 않게 채움은 100, 테두리는 400.
+ */
+export const EVENT_FACILITY_CLASS =
+	'fill-violet-100 stroke-violet-400 dark:fill-violet-950 dark:stroke-violet-500';
+export const EVENT_FACILITY_TEXT_CLASS = 'fill-violet-900 dark:fill-violet-200';
+export const EVENT_FACILITY_GAP_CLASS = 'stroke-violet-100 dark:stroke-violet-950';
+
 /** 출입구 틈을 그리는 선 색 — 그 시설의 채움색과 같다(벽만 지워진 것처럼 보이게). */
 const GAP = {
 	toilet: 'stroke-sky-100 dark:stroke-sky-950',

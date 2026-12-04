@@ -4,9 +4,22 @@ import { demoVenueMap } from './fixtures';
 import { demoOutsideVenueMap } from './fixtures-outside';
 import { doorSegment } from './geometry';
 import { connectedFloors, eventFloors, hallsInUse, homeRect, startFloor } from './floors';
-import { facilityIcon, legendIcons, legendZones, mergeToiletIcons } from './icons';
+import {
+	facilityIcon,
+	legendEventFacilities,
+	legendIcons,
+	legendZones,
+	mergeToiletIcons
+} from './icons';
 import { gateShortLabel } from './labels';
-import { isOutsideZone, knownFeatureKind, onFloor, sanitizeVenueMap } from './types';
+import {
+	isEventFacility,
+	isOutsideZone,
+	knownFeatureKind,
+	onFloor,
+	sanitizeVenueMap,
+	type VenueMapFeature
+} from './types';
 
 const outside = () => sanitizeVenueMap(demoOutsideVenueMap('ko'));
 
@@ -201,5 +214,82 @@ describe('장애인 화장실·화장실 아이콘 합치기', () => {
 		expect(merged[0].id).toBe('m+f+a');
 		expect(merged[0].x).toBeCloseTo(8 / 3);
 		expect(mergeToiletIcons(items, 1)).toHaveLength(5);
+	});
+});
+
+describe('행사 시설(행사 배치도에서 온 시설) — 건물 시설과 따로', () => {
+	const rect = { type: 'rect', x: 0, y: 0, width: 8, height: 10 } as const;
+	const make = (over: Partial<VenueMapFeature>): VenueMapFeature => ({
+		id: 'x',
+		kind: 'OTHER',
+		label: '메이크업 탈의실',
+		shape: rect,
+		...over
+	});
+
+	it('source는 EVENT·VENUE만 남기고, 없거나 모르는 값은 null', () => {
+		const map = demoVenueMap('READY', 'ko');
+		const features = [
+			make({ id: 'a', source: 'EVENT' }),
+			make({ id: 'b', source: 'VENUE' }),
+			make({ id: 'c', source: 'event' as never }),
+			make({ id: 'd' })
+		];
+		expect(sanitizeVenueMap({ ...map, features }).features.map((f) => f.source)).toEqual([
+			'EVENT',
+			'VENUE',
+			null,
+			null
+		]);
+	});
+
+	it('행사 배치도 소속이면 종류와 상관없이 행사 시설 — 무대·구역·선은 아님', () => {
+		expect(isEventFacility(make({ source: 'EVENT' }))).toBe(true);
+		expect(isEventFacility(make({ kind: 'LOCKER', source: 'EVENT' }))).toBe(true);
+		expect(isEventFacility(make({ kind: 'LOCKER', source: 'VENUE' }))).toBe(false);
+		expect(isEventFacility(make({ kind: 'LOCKER' }))).toBe(false);
+		expect(isEventFacility(make({ kind: 'AREA', source: 'EVENT' }))).toBe(false);
+		expect(isEventFacility(make({ kind: 'STAGE', source: 'EVENT' }))).toBe(false);
+		expect(
+			isEventFacility(
+				make({
+					source: 'EVENT',
+					shape: {
+						type: 'line',
+						points: [
+							[0, 0],
+							[1, 1]
+						]
+					}
+				})
+			)
+		).toBe(false);
+	});
+
+	it('행사 시설은 아이콘·건물 범례에 없고 행사 시설 범례에 이름으로(같은 이름은 한 번)', () => {
+		const features = [
+			make({ id: 'makeup', source: 'EVENT' }),
+			make({ id: 'cloak', kind: 'LOCKER', label: '물품보관소', source: 'EVENT' }),
+			make({ id: 'cloak-2', kind: 'LOCKER', label: '물품보관소', source: 'EVENT' }),
+			make({ id: 'nameless', kind: 'LOCKER', label: null, source: 'EVENT' }),
+			make({ id: 'building', kind: 'LOCKER', label: '물품보관함', source: 'VENUE' })
+		];
+		expect(facilityIcon(features[0])).toBeNull();
+		expect(facilityIcon(features[1])).toBeNull();
+		expect(legendIcons(features)).toEqual(['storage']);
+		expect(legendEventFacilities(features)).toEqual([
+			{ key: '메이크업 탈의실', label: '메이크업 탈의실', kind: 'OTHER' },
+			{ key: '물품보관소', label: '물품보관소', kind: 'LOCKER' },
+			{ key: 'kind:LOCKER', label: null, kind: 'LOCKER' }
+		]);
+	});
+
+	it('데모 지도: 행사 메이크업실·물품보관소가 행사 시설, 건물 물품보관소는 그대로', () => {
+		const map = sanitizeVenueMap(demoVenueMap('READY', 'ko'));
+		expect(legendEventFacilities(map.features).map((item) => item.label)).toEqual([
+			'메이크업 탈의실',
+			'행사 물품보관소'
+		]);
+		expect(legendIcons(map.features)).toContain('storage');
 	});
 });

@@ -20,6 +20,8 @@ const LABELS: Record<Locale, Record<string, string>> = {
 		gate: '입장 게이트',
 		nursing: '수유실',
 		locker: '물품보관소',
+		makeup: '메이크업 탈의실',
+		eventLocker: '행사 물품보관소',
 		room: '201호 회의실',
 		main: '정문',
 		east: '동쪽 출입구',
@@ -42,6 +44,8 @@ const LABELS: Record<Locale, Record<string, string>> = {
 		gate: '入場ゲート',
 		nursing: '授乳室',
 		locker: 'クローク',
+		makeup: 'メイク・更衣室',
+		eventLocker: 'イベントクローク',
 		room: '201会議室',
 		main: '正面入口',
 		east: '東側出入口',
@@ -64,6 +68,8 @@ const LABELS: Record<Locale, Record<string, string>> = {
 		gate: 'Entry gate',
 		nursing: 'Nursing room',
 		locker: 'Cloakroom',
+		makeup: 'Makeup & changing room',
+		eventLocker: 'Event cloakroom',
 		room: 'Room 201',
 		main: 'Main entrance',
 		east: 'East entrance',
@@ -253,6 +259,22 @@ function hallAFeatures(text: Record<string, string>): VenueMapFeature[] {
 
 function eventFeatures(text: Record<string, string>): VenueMapFeature[] {
 	return [
+		// 행사 시설(행사 배치도에서 온 것 — source 'EVENT'): 종류와 상관없이 보라 칸 + 이름, 범례 '행사 시설'.
+		// 건물 물품보관소(locker-1)와 행사 물품보관소가 범례에서 섞이지 않는지 본다.
+		{
+			id: 'makeup-room',
+			kind: 'OTHER',
+			label: text.makeup,
+			source: 'EVENT',
+			shape: { type: 'rect', x: 40, y: 51, width: 12, height: 7 }
+		},
+		{
+			id: 'event-locker',
+			kind: 'LOCKER',
+			label: text.eventLocker,
+			source: 'EVENT',
+			shape: { type: 'rect', x: 53, y: 51, width: 12, height: 7 }
+		},
 		// 메인 무대(레드)와 객석은 같은 group — 객석은 colorHint 없이 group으로 무대 색을 따른다.
 		{
 			id: 'stage',

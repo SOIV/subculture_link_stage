@@ -11,6 +11,9 @@
 	import { t, type Locale } from '$lib/i18n';
 	import {
 		doorGapClass,
+		EVENT_FACILITY_CLASS,
+		EVENT_FACILITY_GAP_CLASS,
+		EVENT_FACILITY_TEXT_CLASS,
 		FEATURE_CLASS,
 		OUTDOOR_HATCH_CLASS,
 		resolveTones,
@@ -36,6 +39,7 @@
 		localizeHallName
 	} from '$lib/venue-map/labels';
 	import {
+		isEventFacility,
 		isOutsideZone,
 		knownFeatureKind,
 		type ColorHint,
@@ -99,7 +103,9 @@
 				? kind === 'STAGE'
 					? STAGE_CLASS[tone]
 					: STAGE_AREA_CLASS[tone]
-				: FEATURE_CLASS[kind];
+				: isEventFacility(feature)
+					? EVENT_FACILITY_CLASS
+					: FEATURE_CLASS[kind];
 			return { feature, className, tone, icon: tone ? null : facilityIcon(feature) };
 		})
 	);
@@ -175,12 +181,17 @@
 	);
 
 	// 무대·구역 이름: 늘 구역 안에, 안 들어가면 글자를 줄이거나 두 줄로(layoutZoneLabel). 숨기지 않는다.
+	// 행사 시설(행사 배치도에서 온 메이크업 탈의실 등)도 아이콘 대신 이름을 안에 적는다.
 	let zoneLabels = $derived(
 		styled.flatMap(({ feature, tone }) => {
 			const kind = knownFeatureKind(feature.kind);
-			const isZone = kind === 'STAGE' || kind === 'AREA' || (kind === 'OTHER' && tone !== null);
+			const eventFacility = tone === null && isEventFacility(feature);
+			const isZone =
+				kind === 'STAGE' || kind === 'AREA' || (kind === 'OTHER' && tone !== null) || eventFacility;
 			if (!isZone || feature.shape.type === 'line') return [];
-			const text = feature.label ?? (kind === 'STAGE' ? t(locale, 'venueMap.kind.STAGE') : null);
+			const text =
+				feature.label ??
+				(kind === 'STAGE' || eventFacility ? t(locale, `venueMap.kind.${kind}`) : null);
 			if (!text) return [];
 			const { width, height } = innerSize(feature.shape);
 			const layout = layoutZoneLabel(text, width, height, scale);
@@ -200,7 +211,7 @@
 					className:
 						kind === 'STAGE'
 							? `font-bold tracking-wide ${STAGE_INSIDE_TEXT_CLASS[tone ?? 'purple']}`
-							: `font-medium ${tone ? STAGE_TEXT_CLASS[tone] : 'fill-zinc-600 dark:fill-zinc-300'}`
+							: `font-medium ${tone ? STAGE_TEXT_CLASS[tone] : eventFacility ? EVENT_FACILITY_TEXT_CLASS : 'fill-zinc-600 dark:fill-zinc-300'}`
 				}
 			];
 		})
@@ -260,7 +271,13 @@
 			return feature.doors.flatMap((door, index) => {
 				const segment = doorSegment(feature.shape, door, length);
 				return segment
-					? [{ id: `${feature.id}:${index}`, segment, className: doorGapClass(kind) }]
+					? [
+							{
+								id: `${feature.id}:${index}`,
+								segment,
+								className: isEventFacility(feature) ? EVENT_FACILITY_GAP_CLASS : doorGapClass(kind)
+							}
+						]
 					: [];
 			});
 		});
