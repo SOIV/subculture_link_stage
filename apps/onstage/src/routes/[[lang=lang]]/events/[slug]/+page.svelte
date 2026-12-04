@@ -28,7 +28,7 @@
 	import { safeExternalUrl } from '$lib/url';
 	import CountryBadge from '$lib/components/CountryBadge.svelte';
 	import VenueMapSection from '$lib/components/venue-map/VenueMapSection.svelte';
-	import { VENUE_MAP_STATUSES } from '$lib/venue-map/types';
+	import { hasDrawnMap, VENUE_MAP_STATUSES } from '$lib/venue-map/types';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -75,6 +75,9 @@
 			? event.venueMap.status
 			: null
 	);
+	// 그려진 지도(READY·UPDATING)가 있을 때만 장소·주최와 배치도 미리보기를 넓은 화면에서 두 칸으로 놓는다.
+	// 지도가 없거나 아직 그리는 중이면 예전 모습 그대로(장소·주최 두 칸, 지도 칸은 그 아래 한 줄).
+	let mapBeside = $derived(hasDrawnMap(venueMapStatus));
 	// API에서 온 외부 주소는 http(s)일 때만 링크로 만든다($lib/url.ts).
 	let links = $derived(
 		event.urls.flatMap((link) => {
@@ -99,6 +102,66 @@
 		{@html jsonLd}
 	{/if}
 </svelte:head>
+
+{#snippet venueCard()}
+	<section class={infoCardClass}>
+		<h2 class={sectionHeadingClass}>
+			<MapPin class="size-4" aria-hidden="true" />{t(locale, 'detail.venue')}
+		</h2>
+		{#if event.venue}
+			<p class="font-medium">{event.venue.name}</p>
+			{#if event.venue.address}
+				<p class="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">{event.venue.address}</p>
+			{/if}
+			{#if mapLinks.length === 1}
+				<a
+					href={mapLinks[0].href}
+					target="_blank"
+					rel="noreferrer"
+					class="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-violet-700 transition-colors hover:text-violet-900 sm:mt-2 sm:min-h-0 dark:text-violet-400 dark:hover:text-violet-300"
+				>
+					{t(locale, 'detail.map')}
+				</a>
+			{:else if mapLinks.length > 1}
+				<div class="mt-3 flex flex-wrap items-center gap-2">
+					<span class="text-xs text-zinc-500 dark:text-zinc-400">{t(locale, 'detail.map')}</span>
+					{#each mapLinks as link (link.provider)}
+						<a
+							href={link.href}
+							target="_blank"
+							rel="noreferrer"
+							class="inline-flex h-10 items-center rounded-lg border border-zinc-900/[0.08] bg-white px-3 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-50 sm:h-8 sm:px-2.5 sm:text-xs dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:bg-white/[0.08]"
+						>
+							{t(locale, `map.${link.provider}`)}
+						</a>
+					{/each}
+				</div>
+			{/if}
+		{:else}
+			<p class="text-sm text-zinc-500 dark:text-zinc-400">{t(locale, 'card.venueUnknown')}</p>
+		{/if}
+	</section>
+{/snippet}
+
+{#snippet organizersCard()}
+	<section class={infoCardClass}>
+		<h2 class={sectionHeadingClass}>
+			<Mic class="size-4" aria-hidden="true" />{t(locale, 'detail.organizers')}
+		</h2>
+		{#if event.organizers.length > 0}
+			<ul class="space-y-1 text-sm">
+				{#each event.organizers as organizer (organizer.id)}
+					<li>
+						<span class="font-medium">{organizer.name}</span>
+						<span class="text-zinc-400">· {organizerRoleLabel(locale, organizer.role)}</span>
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="text-sm text-zinc-500 dark:text-zinc-400">—</p>
+		{/if}
+	</section>
+{/snippet}
 
 <article class="space-y-8">
 	<!-- 누르는 영역은 위아래로 넓히되(py-3) 음수 여백으로 줄 간격은 그대로 둔다. -->
@@ -180,67 +243,27 @@
 		{event.description ?? t(locale, 'detail.noDescription')}
 	</p>
 
-	<div class="grid gap-4 sm:grid-cols-2">
-		<section class={infoCardClass}>
-			<h2 class={sectionHeadingClass}>
-				<MapPin class="size-4" aria-hidden="true" />{t(locale, 'detail.venue')}
-			</h2>
-			{#if event.venue}
-				<p class="font-medium">{event.venue.name}</p>
-				{#if event.venue.address}
-					<p class="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">{event.venue.address}</p>
-				{/if}
-				{#if mapLinks.length === 1}
-					<a
-						href={mapLinks[0].href}
-						target="_blank"
-						rel="noreferrer"
-						class="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-violet-700 transition-colors hover:text-violet-900 sm:mt-2 sm:min-h-0 dark:text-violet-400 dark:hover:text-violet-300"
-					>
-						{t(locale, 'detail.map')}
-					</a>
-				{:else if mapLinks.length > 1}
-					<div class="mt-3 flex flex-wrap items-center gap-2">
-						<span class="text-xs text-zinc-500 dark:text-zinc-400">{t(locale, 'detail.map')}</span>
-						{#each mapLinks as link (link.provider)}
-							<a
-								href={link.href}
-								target="_blank"
-								rel="noreferrer"
-								class="inline-flex h-10 items-center rounded-lg border border-zinc-900/[0.08] bg-white px-3 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-50 sm:h-8 sm:px-2.5 sm:text-xs dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:bg-white/[0.08]"
-							>
-								{t(locale, `map.${link.provider}`)}
-							</a>
-						{/each}
-					</div>
-				{/if}
-			{:else}
-				<p class="text-sm text-zinc-500 dark:text-zinc-400">{t(locale, 'card.venueUnknown')}</p>
-			{/if}
-		</section>
+	{#if mapBeside && venueMapStatus}
+		<!-- 넓은 화면: 왼쪽에 장소·주최(제목·설명과 같은 읽는 순서), 오른쪽에 배치도 미리보기. 두 칸은 같은 높이로
+		     늘어나고(미리보기가 남는 높이를 채움), 태블릿 폭에서는 장소·주최를 한 칸에 위아래로 쌓는다.
+		     좁은 화면: 장소·주최 → 배치도 순으로 쌓인다. 장소 바로 옆·아래 — 행사장에서 부스를 찾는 사람이 가장 먼저 찾는 곳. -->
+		<div class="grid gap-4 md:grid-cols-2 lg:grid-cols-[2fr_3fr]">
+			<div class="grid gap-4 sm:grid-cols-2 md:grid-cols-1">
+				{@render venueCard()}
+				{@render organizersCard()}
+			</div>
+			<VenueMapSection {locale} slug={event.slug} status={venueMapStatus} />
+		</div>
+	{:else}
+		<div class="grid gap-4 sm:grid-cols-2">
+			{@render venueCard()}
+			{@render organizersCard()}
+		</div>
 
-		<section class={infoCardClass}>
-			<h2 class={sectionHeadingClass}>
-				<Mic class="size-4" aria-hidden="true" />{t(locale, 'detail.organizers')}
-			</h2>
-			{#if event.organizers.length > 0}
-				<ul class="space-y-1 text-sm">
-					{#each event.organizers as organizer (organizer.id)}
-						<li>
-							<span class="font-medium">{organizer.name}</span>
-							<span class="text-zinc-400">· {organizerRoleLabel(locale, organizer.role)}</span>
-						</li>
-					{/each}
-				</ul>
-			{:else}
-				<p class="text-sm text-zinc-500 dark:text-zinc-400">—</p>
-			{/if}
-		</section>
-	</div>
-
-	{#if venueMapStatus}
-		<!-- 장소 바로 아래 — 행사장에서 부스를 찾는 사람이 가장 먼저 찾는 곳. -->
-		<VenueMapSection {locale} slug={event.slug} status={venueMapStatus} />
+		{#if venueMapStatus}
+			<!-- 장소 바로 아래 — 행사장에서 부스를 찾는 사람이 가장 먼저 찾는 곳. -->
+			<VenueMapSection {locale} slug={event.slug} status={venueMapStatus} />
+		{/if}
 	{/if}
 
 	<section class={infoCardClass}>

@@ -76,8 +76,11 @@
 	);
 </script>
 
+<!-- 그려진 지도가 있으면 세로 flex로 두어, 넓은 화면의 두 칸 배치에서 미리보기가 칸의 남는 높이를 채운다. -->
 <section
-	class="rounded-2xl border border-zinc-900/[0.08] bg-white p-5 dark:border-white/[0.08] dark:bg-zinc-900 {className}"
+	class="rounded-2xl border border-zinc-900/[0.08] bg-white p-5 dark:border-white/[0.08] dark:bg-zinc-900 {drawn
+		? 'flex flex-col'
+		: ''} {className}"
 >
 	<h2 class="mb-3 flex items-center gap-2 text-sm font-medium text-zinc-500 dark:text-zinc-400">
 		<MapIcon class="size-4" aria-hidden="true" />{t(locale, 'venueMap.title')}
@@ -100,18 +103,20 @@
 			<ChevronRight class="size-4" aria-hidden="true" />
 		</a>
 	</div>
-	{#if drawn && shown}
+	{#if drawn}
+		<!-- 지도를 받기 전·못 받았을 때(데이터 절약 모드 등)도 같은 자리를 지키고, 눌러서 지도 페이지로 갈 수 있다.
+		     휴대폰(쌓인 배치)에서는 최소 높이 그대로, 넓은 화면 두 칸 배치에서는 옆 칸 높이만큼 늘어난다. -->
 		<a
 			{href}
 			aria-label={t(locale, 'venueMap.preview.label')}
-			class="mt-4 block overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-zinc-200/60 transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:outline-none dark:border-white/[0.08] dark:bg-zinc-950"
+			class="relative mt-4 block min-h-44 flex-1 overflow-hidden rounded-xl border border-zinc-900/[0.08] bg-zinc-200/60 transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:outline-none sm:min-h-60 md:min-h-48 dark:border-white/[0.08] dark:bg-zinc-950"
 		>
 			<div
-				class="pointer-events-none relative h-44 sm:h-60"
+				class="pointer-events-none absolute inset-0"
 				bind:clientWidth={boxWidth}
 				bind:clientHeight={boxHeight}
 			>
-				{#if boxWidth > 0}
+				{#if shown && boxWidth > 0}
 					<svg
 						class="absolute inset-0 size-full p-2"
 						viewBox="{shown.content.x} {shown.content.y} {shown.content.width} {shown.content
@@ -127,6 +132,11 @@
 							scale={previewScale}
 						/>
 					</svg>
+				{:else if !shown}
+					<MapIcon
+						class="absolute top-1/2 left-1/2 size-8 -translate-1/2 text-zinc-400 dark:text-zinc-600"
+						aria-hidden="true"
+					/>
 				{/if}
 			</div>
 		</a>
