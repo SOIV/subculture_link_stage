@@ -56,3 +56,4 @@
 - [서비스 개요와 원칙](../plan/01-overview-and-principles.md)
 - [사용자와 범위](../plan/02-users-and-scope.md)
 - [아키텍처와 도메인](../plan/03-architecture-and-domain.md)
+- [D-CONNECT](d-connect.md) — 일반 일러스트·아트 페어를 별도 브랜드가 아니라 SCLS 안의 분류로 소개하는 아이디어.
