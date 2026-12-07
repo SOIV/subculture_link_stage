@@ -28,6 +28,7 @@
 	import { safeExternalUrl } from '$lib/url';
 	import CountryBadge from '$lib/components/CountryBadge.svelte';
 	import VenueMapSection from '$lib/components/venue-map/VenueMapSection.svelte';
+	import MapPreviewBadge from '$lib/components/venue-map/MapPreviewBadge.svelte';
 	import { hasDrawnMap, VENUE_MAP_STATUSES } from '$lib/venue-map/types';
 	import type { PageProps } from './$types';
 
@@ -253,7 +254,12 @@
 				{@render venueCard()}
 				{@render organizersCard('md:min-h-48')}
 			</div>
-			<VenueMapSection {locale} slug={event.slug} status={venueMapStatus} />
+			<VenueMapSection
+				{locale}
+				slug={event.slug}
+				status={venueMapStatus}
+				previewMap={import.meta.env.DEV ? data.mapPreview?.map : null}
+			/>
 		</div>
 	{:else}
 		<div class="grid gap-4 sm:grid-cols-2">
@@ -263,7 +269,12 @@
 
 		{#if venueMapStatus}
 			<!-- 장소 바로 아래 — 행사장에서 부스를 찾는 사람이 가장 먼저 찾는 곳. -->
-			<VenueMapSection {locale} slug={event.slug} status={venueMapStatus} />
+			<VenueMapSection
+				{locale}
+				slug={event.slug}
+				status={venueMapStatus}
+				previewMap={import.meta.env.DEV ? data.mapPreview?.map : null}
+			/>
 		{/if}
 	{/if}
 
@@ -406,3 +417,8 @@
 		</div>
 	</section>
 </article>
+
+<!-- 개발 서버 전용: 배치도 에디터 미리보기(?mapPreview=) 표시. 운영 빌드에서는 빠진다. -->
+{#if import.meta.env.DEV && data.mapPreview}
+	<MapPreviewBadge info={data.mapPreview} />
+{/if}

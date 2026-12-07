@@ -49,6 +49,7 @@
 		type VenueMapBooth,
 		type VenueMapFeature
 	} from '$lib/venue-map/types';
+	import MapPreviewBadge from '$lib/components/venue-map/MapPreviewBadge.svelte';
 	import BoothCard from '$lib/components/venue-map/BoothCard.svelte';
 	import ConnectorCard from '$lib/components/venue-map/ConnectorCard.svelte';
 	import VenueMapLegend from '$lib/components/venue-map/VenueMapLegend.svelte';
@@ -973,4 +974,9 @@
 			{/if}
 		{/if}
 	</article>
+{/if}
+
+<!-- 개발 서버 전용: 배치도 에디터 미리보기(?mapPreview=) 표시. 운영 빌드에서는 빠진다. -->
+{#if import.meta.env.DEV && data.mapPreview}
+	<MapPreviewBadge info={data.mapPreview} />
 {/if}

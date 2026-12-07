@@ -42,12 +42,16 @@ function withAppErrorCacheFix(base: Adapter): Adapter {
 	};
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
 	// 콘텐츠 보안 정책의 connect-src에 공개 API 주소를 넣는다(.env 또는 빌드 환경 변수).
 	const env = { ...loadEnv(mode, process.cwd(), 'PUBLIC_'), ...process.env };
 	const apiOrigin = env.PUBLIC_API_BASE_URL
 		? (new URL(env.PUBLIC_API_BASE_URL).origin as `${string}://${string}.${string}`)
 		: undefined;
+	// 개발 서버에서만: 배치도 에디터 미리보기(?mapPreview=, $lib/venue-map/preview.ts)를 브라우저에서도 받을 수
+	// 있게 이 컴퓨터(localhost·127.0.0.1)의 아무 포트를 connect-src에 더한다. 운영 빌드에는 들어가지 않는다.
+	const devConnect: ('http://localhost:*' | 'http://127.0.0.1:*')[] =
+		command === 'serve' ? ['http://localhost:*', 'http://127.0.0.1:*'] : [];
 
 	return {
 		plugins: [
@@ -87,7 +91,7 @@ export default defineConfig(({ mode }) => {
 						'style-src': ['self', 'unsafe-inline', 'https://fonts.googleapis.com'],
 						'font-src': ['self', 'https://fonts.gstatic.com'],
 						'img-src': ['self', 'data:', 'https:'],
-						'connect-src': ['self', ...(apiOrigin ? [apiOrigin] : [])],
+						'connect-src': ['self', ...(apiOrigin ? [apiOrigin] : []), ...devConnect],
 						'manifest-src': ['self'],
 						'worker-src': ['self'],
 						'object-src': ['none'],

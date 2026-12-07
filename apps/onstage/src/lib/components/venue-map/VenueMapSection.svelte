@@ -22,15 +22,33 @@
 		locale,
 		slug,
 		status,
+		previewMap = null,
 		class: className = ''
-	}: { locale: Locale; slug: string; status: VenueMapStatus; class?: string } = $props();
+	}: {
+		locale: Locale;
+		slug: string;
+		status: VenueMapStatus;
+		/** 개발 서버 전용: 배치도 에디터 미리보기(?mapPreview=)로 이미 받은 지도. 있으면 API에서 받지 않는다. */
+		previewMap?: VenueMap | null;
+		class?: string;
+	} = $props();
 
 	let drawn = $derived(hasDrawnMap(status));
 	// 개발 서버의 가짜 지도 미리보기(?mapDemo=)는 지도 페이지로 넘어갈 때도 이어 간다.
 	let demo = $derived(dev ? page.url.searchParams.get('mapDemo') : null);
-	let href = $derived(
-		localeHref(locale, `/events/${slug}/map`) + (demo ? `?mapDemo=${encodeURIComponent(demo)}` : '')
+	// 배치도 에디터 미리보기(?mapPreview=)도 이어 간다. 운영 빌드에서는 import.meta.env.DEV가 false라 빠진다.
+	let editorPreview = $derived(
+		import.meta.env.DEV ? page.url.searchParams.get('mapPreview') : null
 	);
+	let href = $derived.by(() => {
+		const query = [
+			demo ? `mapDemo=${encodeURIComponent(demo)}` : '',
+			import.meta.env.DEV && editorPreview ? `mapPreview=${encodeURIComponent(editorPreview)}` : ''
+		]
+			.filter(Boolean)
+			.join('&');
+		return localeHref(locale, `/events/${slug}/map`) + (query ? `?${query}` : '');
+	});
 
 	const STATUS_TEXT: Record<VenueMapStatus, string> = {
 		NOT_PUBLISHED: 'venueMap.notPublished.title',
@@ -40,6 +58,10 @@
 	};
 
 	onMount(() => {
+		if (import.meta.env.DEV && (previewMap || editorPreview)) {
+			preview = previewMap;
+			return;
+		}
 		if (!drawn || demo) return;
 		const connection = (navigator as Navigator & { connection?: { saveData?: boolean } })
 			.connection;
