@@ -319,3 +319,91 @@ export function gateShortLabel(label: string): string {
 	// 번호가 든 짧은 꼴('1A')만 — '입장 게이트' → '입장'처럼 뜻이 흐려지는 것은 그대로 둔다.
 	return short.length <= 4 && /\d/.test(short) ? short : text;
 }
+
+// --- 좁고 긴 구역의 세로 이름(오너 요청 2026-12-09) ------------------------------------------------------
+// 세로로 긴 좁은 구역('타치노미존', '먹거리존', '본부석')은 가로로 쓰면 두세 줄로 쪼개지거나 아주 작아져 읽기
+// 어렵다. 이럴 때 이름을 세로로 세운다. 가로 규칙(layoutZoneLabel)은 그대로 두고, 아래 조건이 모두 맞을 때만:
+// 1. 도형이 세로로 길다 — 높이 ≥ 너비 × VERTICAL_MIN_RATIO.
+// 2. 가로 한 줄로는 제 크기(zoneLabelPx)에 못 들어간다.
+// 3. 세로로 쓰면 가로(한 줄로 줄이거나 두 줄로 나눈 것)보다 크게 들어간다 — 가로가 한 줄(줄인 것)이면 15%
+//    넘게 커야, 두 줄이 띄어쓰기에서 나뉘면 더 커야, 낱말 한가운데서 나뉘면 같기만 해도. 세로로도 안
+//    들어가면(더 작아지면) 기존 가로 규칙대로.
+// 쓰는 방식은 글자 종류로 고른다:
+// - 'upright' 글자를 세워 위에서 아래로(한글·일본어). 한 글자씩 놓으므로 브라우저마다 writing-mode 지원이
+//   달라도 같게 보인다. 'ー'·괄호·물결처럼 세로쓰기에서 눕히는 글자는 90° 돌린다.
+// - 'rotated' 줄 전체를 시계 방향 90° 돌려 위에서 아래로 읽게(영문·숫자 단어). 로마자·숫자가 3자 넘게 이어지면
+//   글자를 하나씩 세우면 읽기 어렵다('FOOD'를 F/O/O/D로). 'A구역'·'2F'처럼 짧은 것은 세운다.
+export const VERTICAL_MIN_RATIO = 1.5;
+
+const LATIN_RUN = /[\p{Script=Latin}\p{N}]{3,}/u;
+// 세로로 세울 때 90° 돌리는 글자(장음·대시·물결·말줄임·괄호류).
+const ROTATE_IN_VERTICAL = /[ー－―‐\-~〜～…‥()（）[\]［］{}｛｝「」『』【】〈〉《》<>＜＞]/u;
+
+export type VerticalZoneLabel =
+	| {
+			mode: 'upright';
+			size: number;
+			/** 글자 하나씩. offset은 가운데에서 세로 거리(미터), rotate는 90° 돌려 놓을 글자. */
+			chars: { text: string; offset: number; rotate: boolean }[];
+	  }
+	| { mode: 'rotated'; size: number; text: string };
+
+/** 세로 이름을 어떤 방식으로 쓸지 — 로마자·숫자가 3자 넘게 이어지면 줄째 돌리고, 아니면 글자를 세운다. */
+export function verticalMode(text: string): 'upright' | 'rotated' {
+	return LATIN_RUN.test(text) ? 'rotated' : 'upright';
+}
+
+/**
+ * 좁고 긴 구역 이름을 세로로 쓸 배치. 세로가 낫지 않으면 null(그때는 layoutZoneLabel 가로 규칙).
+ * width·height는 화면에 보이는 방향 그대로의 안쪽 크기(미터). 크기는 미터 단위로 돌려준다.
+ */
+export function layoutVerticalZoneLabel(
+	text: string,
+	width: number,
+	height: number,
+	scale: number
+): VerticalZoneLabel | null {
+	const value = text.trim();
+	if (!value || scale <= 0 || width <= 0 || height <= 0) return null;
+	if (height < width * VERTICAL_MIN_RATIO) return null;
+	const max = zoneLabelPx(scale) / scale;
+	const availW = width * 0.9;
+	const availH = height * 0.85;
+	const oneLine = Math.min(max, availW / Math.max(textEm(value), 0.6), availH / 1.2);
+	if (oneLine >= max - 1e-9) return null;
+	const horizontal = layoutZoneLabel(value, width, height, scale);
+	if (!horizontal) return null;
+	// 가로 두 줄이 띄어쓰기 등에서 나뉘면('디저트 / 덕후존') 같은 크기일 때 가로를 둔다 — 낱말 한가운데서
+	// 나뉠 때('먹거 / 리존')만 같은 크기여도 세로로.
+	const splitAtBreak = horizontal.lines.length > 1 && BREAK.test(value);
+	const better = (size: number) =>
+		horizontal.lines.length > 1
+			? splitAtBreak
+				? size > horizontal.size * 1.01
+				: size >= horizontal.size - 1e-9
+			: size > horizontal.size * 1.15;
+
+	if (verticalMode(value) === 'rotated') {
+		const size = Math.min(max, availH / textEm(value), availW / 1.2);
+		return better(size) ? { mode: 'rotated', size, text: value } : null;
+	}
+	// 글자 하나가 1em 칸, 띄어쓰기는 0.5em 틈.
+	const chars = [...value.replace(/\s+/g, ' ')];
+	const step = (char: string) => (char === ' ' ? 0.5 : 1);
+	const lengthEm = chars.reduce((sum, char) => sum + step(char), 0);
+	const size = Math.min(max, availH / lengthEm, availW / 1.1);
+	if (!better(size)) return null;
+	let at = -lengthEm / 2;
+	const placed: { text: string; offset: number; rotate: boolean }[] = [];
+	for (const char of chars) {
+		if (char !== ' ') {
+			placed.push({
+				text: char,
+				offset: (at + 0.5) * size,
+				rotate: ROTATE_IN_VERTICAL.test(char)
+			});
+		}
+		at += step(char);
+	}
+	return { mode: 'upright', size, chars: placed };
+}

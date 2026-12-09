@@ -35,8 +35,10 @@
 		fitLabel,
 		gateShortLabel,
 		layoutBoothLabel,
+		layoutVerticalZoneLabel,
 		layoutZoneLabel,
-		localizeHallName
+		localizeHallName,
+		type VerticalZoneLabel
 	} from '$lib/venue-map/labels';
 	import {
 		isEventFacility,
@@ -48,6 +50,7 @@
 		type VenueMapFeature
 	} from '$lib/venue-map/types';
 	import FacilityIconGlyph from './FacilityIconGlyph.svelte';
+	import VerticalLabel from './VerticalLabel.svelte';
 
 	let {
 		locale,
@@ -118,20 +121,46 @@
 		return { width: box.width * 0.8, height: box.height * 0.8 };
 	}
 
+	/** 화면에 보이는 방향의 안쪽 크기 — 사각형이 90°(270°) 가까이 돌아가 있으면 가로·세로를 바꾼다(세로 이름 판단용). */
+	function screenInnerSize(shape: Shape): { width: number; height: number } {
+		const inner = innerSize(shape);
+		if (shape.type !== 'rect' || !shape.rotation) return inner;
+		const turn = (((shape.rotation % 180) + 180) % 180) - 90;
+		return Math.abs(turn) <= 20 ? { width: inner.height, height: inner.width } : inner;
+	}
+
 	// 홀 이름: 큰 홀은 늘 13px로 홀 윗변 바로 바깥(홀 안에 두면 부스·무대와 겹친다). 5A·5B홀도 사전대로.
 	// 회의실(202호 등)처럼 작은 방(짧은 변 40m 미만)은 줄지어 붙어 있어 바깥 글자가 겹치므로 방 **안** 가운데에.
 	const HALL_PX = 13;
 	const SMALL_ROOM_M = 40;
+	type TextLines = { text: string; y: number }[];
+	type HallText = {
+		id: string;
+		inside: boolean;
+		size: number;
+		x: number;
+		cy: number;
+		/** 좁고 긴 방이면 세로 이름(lines는 비어 있다). */
+		vertical: VerticalZoneLabel | null;
+		lines: TextLines;
+	};
 	let hallLabels = $derived(
-		styled.flatMap(({ feature }) => {
+		styled.flatMap(({ feature }): HallText[] => {
 			if (knownFeatureKind(feature.kind) !== 'HALL' || !feature.label || scale <= 0) return [];
 			const box = shapeBounds(feature.shape);
 			const text = localizeHallName(locale, feature.label) ?? feature.label;
 			if (Math.min(box.width, box.height) < SMALL_ROOM_M && feature.shape.type !== 'line') {
+				const [x, cy] = shapeCenter(feature.shape);
+				const screen = screenInnerSize(feature.shape);
+				const vertical = layoutVerticalZoneLabel(text, screen.width, screen.height, scale);
+				if (vertical) {
+					return [
+						{ id: feature.id, inside: true, size: vertical.size, x, cy, vertical, lines: [] }
+					];
+				}
 				const inner = innerSize(feature.shape);
 				const layout = layoutZoneLabel(text, inner.width, inner.height, scale);
 				if (!layout || layout.size * scale < 8) return [];
-				const [x, cy] = shapeCenter(feature.shape);
 				const lineH = layout.size * 1.2;
 				const top = cy - (lineH * layout.lines.length) / 2;
 				return [
@@ -140,6 +169,8 @@
 						inside: true,
 						size: layout.size,
 						x,
+						cy,
+						vertical: null,
 						lines: layout.lines.map((line, index) => ({
 							text: line,
 							y: top + lineH * (index + 0.5)
@@ -155,6 +186,8 @@
 					inside: false,
 					size,
 					x: box.x + pad,
+					cy: 0,
+					vertical: null,
 					lines: [
 						{
 							text: fitLabel(text, box.width - pad * 2, size),
@@ -182,8 +215,18 @@
 
 	// 무대·구역 이름: 늘 구역 안에, 안 들어가면 글자를 줄이거나 두 줄로(layoutZoneLabel). 숨기지 않는다.
 	// 행사 시설(행사 배치도에서 온 메이크업 탈의실 등)도 아이콘 대신 이름을 안에 적는다.
+	type ZoneText = {
+		id: string;
+		x: number;
+		cy: number;
+		size: number;
+		/** 좁고 긴 구역이면 세로 이름(lines는 비어 있다). */
+		vertical: VerticalZoneLabel | null;
+		lines: TextLines;
+		className: string;
+	};
 	let zoneLabels = $derived(
-		styled.flatMap(({ feature, tone }) => {
+		styled.flatMap(({ feature, tone }): ZoneText[] => {
 			const kind = knownFeatureKind(feature.kind);
 			const eventFacility = tone === null && isEventFacility(feature);
 			const isZone =
@@ -193,25 +236,34 @@
 				feature.label ??
 				(kind === 'STAGE' || eventFacility ? t(locale, `venueMap.kind.${kind}`) : null);
 			if (!text) return [];
+			const className =
+				kind === 'STAGE'
+					? `font-bold tracking-wide ${STAGE_INSIDE_TEXT_CLASS[tone ?? 'purple']}`
+					: `font-medium ${tone ? STAGE_TEXT_CLASS[tone] : eventFacility ? EVENT_FACILITY_TEXT_CLASS : 'fill-zinc-600 dark:fill-zinc-300'}`;
+			const [x, cy] = shapeCenter(feature.shape);
+			// 좁고 긴 구역은 세로로(세로가 낫지 않으면 null → 아래 가로 규칙).
+			const screen = screenInnerSize(feature.shape);
+			const vertical = layoutVerticalZoneLabel(text, screen.width, screen.height, scale);
+			if (vertical) {
+				return [{ id: feature.id, x, cy, size: vertical.size, vertical, lines: [], className }];
+			}
 			const { width, height } = innerSize(feature.shape);
 			const layout = layoutZoneLabel(text, width, height, scale);
 			if (!layout) return [];
-			const [x, cy] = shapeCenter(feature.shape);
 			const lineH = layout.size * 1.2;
 			const top = cy - (lineH * layout.lines.length) / 2;
 			return [
 				{
 					id: feature.id,
 					x,
+					cy,
 					size: layout.size,
+					vertical: null,
 					lines: layout.lines.map((line, index) => ({
 						text: line,
 						y: top + lineH * (index + 0.5)
 					})),
-					className:
-						kind === 'STAGE'
-							? `font-bold tracking-wide ${STAGE_INSIDE_TEXT_CLASS[tone ?? 'purple']}`
-							: `font-medium ${tone ? STAGE_TEXT_CLASS[tone] : eventFacility ? EVENT_FACILITY_TEXT_CLASS : 'fill-zinc-600 dark:fill-zinc-300'}`
+					className
 				}
 			];
 		})
@@ -485,6 +537,14 @@
 	{/each}
 
 	{#each zoneLabels as zone (zone.id)}
+		{#if zone.vertical}
+			<VerticalLabel
+				label={zone.vertical}
+				x={zone.x}
+				y={zone.cy}
+				class="pointer-events-none {zone.className}"
+			/>
+		{/if}
 		{#each zone.lines as line, lineIndex (lineIndex)}
 			<text
 				x={zone.x}
@@ -536,6 +596,17 @@
 	{/each}
 
 	{#each hallLabels as hall (hall.id)}
+		{#if hall.vertical}
+			<VerticalLabel
+				label={hall.vertical}
+				x={hall.x}
+				y={hall.cy}
+				paint-order="stroke"
+				stroke-width={3 / scale}
+				stroke-linejoin="round"
+				class="pointer-events-none fill-zinc-600 stroke-zinc-100 font-semibold dark:fill-zinc-300 dark:stroke-zinc-900"
+			/>
+		{/if}
 		{#each hall.lines as line, lineIndex (lineIndex)}
 			<text
 				x={hall.x}
