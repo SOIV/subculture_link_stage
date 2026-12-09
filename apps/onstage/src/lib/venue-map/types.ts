@@ -135,6 +135,32 @@ export type VenueMapFeature = {
 	 * 값이면 null — 건물 시설처럼 그린다(이 칸이 생기기 전 응답).
 	 */
 	source?: FeatureSource | null;
+	/**
+	 * 설명(2026-12-09 계약 추가, 요청 언어) — 모든 종류에 올 수 있다. 시설을 누르면 정보 카드에 보인다.
+	 * 없으면 null(sanitizeVenueMap이 빈 문자열·모르는 값도 null로).
+	 */
+	description?: string | null;
+	/**
+	 * 글자 방향(2026-12-09 계약 추가) — LABEL에만 값. 'horizontal' 한 줄(좁으면 띄어쓰기에서만 줄바꿈),
+	 * 'vertical' 글자를 위에서 아래로 세워 쌓음. LABEL의 모르는 값은 'horizontal', 그 밖의 종류는 null.
+	 */
+	writingMode?: WritingMode | null;
+};
+
+export type WritingMode = 'horizontal' | 'vertical';
+
+/**
+ * 구역 이름 글자(kind 'LABEL', 2026-12-09 계약 추가) — 도형을 그리지 않고 label 글자만 shape 상자 안에 가장
+ * 크게 그린다(rect, rotation은 상자 가운데 기준 시계 방향 도 — 글자도 같이 돈다). 누를 수 없고 범례·검색·
+ * 목록에 넣지 않는다. sanitizeVenueMap이 features에서 빼서 VenueMap.labels로 옮긴다.
+ */
+export const LABEL_KIND = 'LABEL';
+export type VenueMapLabel = {
+	id: string;
+	label: string;
+	shape: RectShape;
+	writingMode: WritingMode;
+	floorKey: string | null;
 };
 
 export type FeatureSource = 'EVENT' | 'VENUE';
@@ -220,6 +246,8 @@ export type VenueMap = {
 	 * 이동·축소하면 보인다. 첫 층에만 쓴다(다른 층은 그 층 홀로 계산).
 	 */
 	focus?: MapRect | null;
+	/** 구역 이름 글자(LABEL) — 응답에는 features 안에 오고, sanitizeVenueMap이 여기로 옮긴다. */
+	labels?: VenueMapLabel[];
 };
 
 export type VenueMapFloor = { key: string; name: { ko: string; en: string; ja: string } };
@@ -311,9 +339,25 @@ function isLayout(value: unknown): value is VenueMapLayout {
 	return isObject(value) && typeof value.url === 'string';
 }
 
+/** 응답의 LABEL 항목 → 그릴 글자. 글자가 없거나 사각형이 아니면(계약 밖) 버린다. */
+function toMapLabel(feature: VenueMapFeature): VenueMapLabel | null {
+	const text = typeof feature.label === 'string' ? feature.label.trim() : '';
+	if (!text || feature.shape.type !== 'rect') return null;
+	return {
+		id: feature.id,
+		label: text,
+		shape: feature.shape,
+		writingMode: feature.writingMode === 'vertical' ? 'vertical' : 'horizontal',
+		floorKey: optionalKey(feature.floorKey)
+	};
+}
+
 /** 그릴 수 없는 시설·부스(도형이 틀린 것), 모양이 다른 배치도·bounds를 빼고 돌려준다. */
 export function sanitizeVenueMap(map: VenueMap): VenueMap {
 	const bounds = map.bounds;
+	const valid = map.features.filter(
+		(feature) => isObject(feature) && typeof feature.id === 'string' && isShape(feature.shape)
+	);
 	return {
 		...map,
 		focus: isRect(map.focus) ? map.focus : null,
@@ -321,10 +365,8 @@ export function sanitizeVenueMap(map: VenueMap): VenueMap {
 		layout: isLayout(map.layout) ? normalizeLayout(map.layout) : null,
 		newLayout: isLayout(map.newLayout) ? normalizeLayout(map.newLayout) : null,
 		bounds: isRect(bounds) ? bounds : null,
-		features: map.features
-			.filter(
-				(feature) => isObject(feature) && typeof feature.id === 'string' && isShape(feature.shape)
-			)
+		features: valid
+			.filter((feature) => feature.kind !== LABEL_KIND)
 			.map((feature) => ({
 				...feature,
 				colorHint: (COLOR_HINTS as readonly unknown[]).includes(feature.colorHint)
@@ -335,8 +377,18 @@ export function sanitizeVenueMap(map: VenueMap): VenueMap {
 				floorKey: optionalKey(feature.floorKey),
 				source: (FEATURE_SOURCES as readonly unknown[]).includes(feature.source)
 					? feature.source
-					: null
+					: null,
+				description:
+					typeof feature.description === 'string' && feature.description.trim()
+						? feature.description.trim()
+						: null,
+				writingMode: null
 			})),
+		labels: valid.flatMap((feature) => {
+			if (feature.kind !== LABEL_KIND) return [];
+			const label = toMapLabel(feature);
+			return label ? [label] : [];
+		}),
 		// 분류 모양이 틀리면 그 부스만 분류 없음(null)으로 둔다 — 부스는 버리지 않는다.
 		booths: map.booths
 			.filter(

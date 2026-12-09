@@ -52,6 +52,7 @@
 	import MapPreviewBadge from '$lib/components/venue-map/MapPreviewBadge.svelte';
 	import BoothCard from '$lib/components/venue-map/BoothCard.svelte';
 	import ConnectorCard from '$lib/components/venue-map/ConnectorCard.svelte';
+	import FeatureCard from '$lib/components/venue-map/FeatureCard.svelte';
 	import VenueMapLegend from '$lib/components/venue-map/VenueMapLegend.svelte';
 	import VenueMapLegendToggle from '$lib/components/venue-map/VenueMapLegendToggle.svelte';
 	import VenueMapSheet, { type SheetSnap } from '$lib/components/venue-map/VenueMapSheet.svelte';
@@ -89,6 +90,9 @@
 	);
 	let floorFeatures = $derived(features.filter((item) => onFloor(item, currentFloor, firstFloor)));
 	let floorBooths = $derived(booths.filter((item) => onFloor(item, currentFloor, firstFloor)));
+	let floorLabels = $derived(
+		(map?.labels ?? []).filter((item) => onFloor(item, currentFloor, firstFloor))
+	);
 	function showFloorOf(item: { floorKey?: string | null }) {
 		const key = item.floorKey ?? firstFloor;
 		if (key && key !== currentFloor) {
@@ -100,11 +104,17 @@
 
 	// --- 층을 잇는 시설(계단·에스컬레이터·엘리베이터) --------------------------------------------------
 	// 층이 둘 이상인 지도에서만 누를 수 있다. 누르면 카드에 이어지는 층과 그 층 보기 버튼.
+	// 설명(description)이 있는 구역·시설도 누를 수 있다 — 누르면 정보 카드에 이름과 설명.
 	let selectedFeatureId = $state<string | null>(null);
 	let tappableIds = $derived(
-		allFloors.length > 1
-			? new Set(floorFeatures.filter(isConnector).map((feature) => feature.id))
-			: null
+		new Set(
+			floorFeatures
+				.filter(
+					(feature) =>
+						Boolean(feature.description) || (allFloors.length > 1 && isConnector(feature))
+				)
+				.map((feature) => feature.id)
+		)
 	);
 	let selectedFeature = $derived(
 		(tappableIds && floorFeatures.find((feature) => feature.id === selectedFeatureId)) || null
@@ -394,7 +404,8 @@
 		showFloorOf(zone);
 		focusOn(shapeBounds(zone.shape));
 		selectedId = null;
-		selectedFeatureId = null;
+		// 설명이 있는 구역이면 정보 카드도 연다.
+		selectedFeatureId = zone.description ? zone.id : null;
 	}
 
 	function oninput() {
@@ -724,6 +735,7 @@
 		{selectedFeatureId}
 		onselectfeature={selectFeature}
 		reference={referenceHalls}
+		labels={floorLabels}
 		cooperative={!fullscreen && !app}
 		{fullscreen}
 		onfullscreen={() => (fullscreen = !fullscreen)}
@@ -737,6 +749,15 @@
 					placement={cardPlacement}
 					style={cardStyle}
 					onclose={() => (selectedId = null)}
+				/>
+			{:else if selectedFeature && !(allFloors.length > 1 && isConnector(selectedFeature))}
+				<FeatureCard
+					{locale}
+					feature={selectedFeature}
+					bind:height={cardHeight}
+					placement={cardPlacement}
+					style={cardStyle}
+					onclose={() => (selectedFeatureId = null)}
 				/>
 			{:else if selectedFeature}
 				<ConnectorCard

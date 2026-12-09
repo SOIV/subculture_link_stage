@@ -28,7 +28,13 @@
 		zoomAt,
 		type MapView
 	} from '$lib/venue-map/geometry';
-	import type { MapRect, Point, VenueMapBooth, VenueMapFeature } from '$lib/venue-map/types';
+	import type {
+		MapRect,
+		Point,
+		VenueMapBooth,
+		VenueMapFeature,
+		VenueMapLabel
+	} from '$lib/venue-map/types';
 	import { NO_INSETS, type Insets } from '$lib/venue-map/insets';
 	import VenueMapShapes from './VenueMapShapes.svelte';
 
@@ -50,6 +56,7 @@
 		selectedFeatureId = null,
 		onselectfeature,
 		reference = [],
+		labels = [],
 		overlay,
 		cooperative = false,
 		fullscreen = false,
@@ -91,6 +98,8 @@
 		onselectfeature?: (id: string) => void;
 		/** 위층에서 흐리게 겹쳐 보일 아래층 홀(참고 윤곽, 누를 수 없음). */
 		reference?: VenueMapFeature[];
+		/** 구역 이름 글자(LABEL). */
+		labels?: VenueMapLabel[];
 		/** 지도 위에 겹쳐 놓을 것(부스 카드). */
 		overlay?: Snippet;
 		/** 터치에서 한 손가락은 페이지 스크롤, 두 손가락은 지도(페이지 안에 놓인 지도). */
@@ -495,6 +504,7 @@
 				{tappableIds}
 				{selectedFeatureId}
 				{reference}
+				{labels}
 			/>
 		</svg>
 	{/if}

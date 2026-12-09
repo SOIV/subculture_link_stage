@@ -2,6 +2,8 @@
 // 잘라서 "…"을 붙인다. 글자 폭은 실제로 재지 않고 어림한다(한중일 글자 1em, 나머지 0.6em) — 수백 개를
 // 그릴 때마다 글자 폭을 재면 느리고, 약간 넉넉하게 잘려도 부스 카드·목록에서 전체 이름을 볼 수 있다.
 import type { Locale } from '$lib/i18n';
+import { shapeBounds } from './geometry';
+import type { MapRect, VenueMapFeature, VenueMapLabel } from './types';
 
 const WIDE = /[ᄀ-ᇿ⺀-鿿가-힯豈-﫿＀-｠￠-￦]/u;
 
@@ -387,23 +389,129 @@ export function layoutVerticalZoneLabel(
 		const size = Math.min(max, availH / textEm(value), availW / 1.2);
 		return better(size) ? { mode: 'rotated', size, text: value } : null;
 	}
-	// 글자 하나가 1em 칸, 띄어쓰기는 0.5em 틈.
-	const chars = [...value.replace(/\s+/g, ' ')];
-	const step = (char: string) => (char === ' ' ? 0.5 : 1);
-	const lengthEm = chars.reduce((sum, char) => sum + step(char), 0);
-	const size = Math.min(max, availH / lengthEm, availW / 1.1);
+	const size = Math.min(max, availH / stackedEm(value), availW / 1.1);
 	if (!better(size)) return null;
-	let at = -lengthEm / 2;
+	return { mode: 'upright', size, chars: stackChars(value, size) };
+}
+
+/** 세로로 쌓은 길이(em) — 글자 하나가 1em 칸, 띄어쓰기는 0.5em 틈. */
+function stackedEm(value: string): number {
+	return [...value.replace(/\s+/g, ' ')].reduce((sum, char) => sum + (char === ' ' ? 0.5 : 1), 0);
+}
+
+/** 글자를 위에서 아래로 쌓은 자리(가운데 기준 세로 거리, 미터). 띄어쓰기는 그리지 않는다. */
+function stackChars(
+	value: string,
+	size: number
+): { text: string; offset: number; rotate: boolean }[] {
+	let at = -stackedEm(value) / 2;
 	const placed: { text: string; offset: number; rotate: boolean }[] = [];
-	for (const char of chars) {
+	for (const char of value.replace(/\s+/g, ' ')) {
 		if (char !== ' ') {
-			placed.push({
-				text: char,
-				offset: (at + 0.5) * size,
-				rotate: ROTATE_IN_VERTICAL.test(char)
-			});
+			placed.push({ text: char, offset: (at + 0.5) * size, rotate: ROTATE_IN_VERTICAL.test(char) });
 		}
-		at += step(char);
+		at += char === ' ' ? 0.5 : 1;
 	}
-	return { mode: 'upright', size, chars: placed };
+	return placed;
+}
+
+// --- 구역 이름 글자(LABEL, 2026-12-09 계약) ------------------------------------------------------------
+// 도형 없이 글자만, shape 상자(미터, 회전 전) 안에 가장 크게. 배치도 에디터(scls-platform apps/map-editor
+// label-text.ts)와 같은 규칙: 너비 어림(한중일 1, 띄어쓰기 0.5, 그 밖 0.6), 줄 높이 1.15, 가장자리 여유 0.92.
+// - horizontal: 한 줄, 또는 상자가 좁으면 띄어쓰기에서만 줄을 나눈다(줄 수는 글자가 가장 커지는 쪽).
+// - vertical: 글자를 위에서 아래로 하나씩 세워 쌓는다(띄어쓰기는 반 칸) — 좁고 긴 구역 세로 이름과 같은 모양.
+// 화면에서 MAP_LABEL_MIN_PX보다 작아지면 그리지 않는다(줄 이름 'CA' 같은 작은 글자는 확대하면 보인다).
+const MAP_LABEL_LINE = 1.15;
+const MAP_LABEL_FILL = 0.92;
+export const MAP_LABEL_MIN_PX = MIN_LABEL_PX;
+
+const labelUnits = (text: string) =>
+	[...text].reduce((sum, char) => sum + (char === ' ' ? 0.5 : charWidth(char)), 0);
+
+export type MapLabelLayout =
+	| { mode: 'horizontal'; size: number; lines: string[] }
+	| Extract<VerticalZoneLabel, { mode: 'upright' }>;
+
+/** LABEL 글자 배치. width·height는 상자 크기(미터, 회전 전). 크기는 미터 단위. 글자가 없으면 null. */
+export function layoutMapLabel(
+	text: string,
+	width: number,
+	height: number,
+	mode: 'horizontal' | 'vertical'
+): MapLabelLayout | null {
+	const value = text.trim().replace(/\s+/g, ' ');
+	if (!value || width <= 0 || height <= 0) return null;
+	if (mode === 'vertical') {
+		const size = Math.min(
+			width * MAP_LABEL_FILL,
+			(height * MAP_LABEL_FILL) / Math.max(stackedEm(value), 1)
+		);
+		return { mode: 'upright', size, chars: stackChars(value, size) };
+	}
+	const words = value.split(' ');
+	let best: { size: number; lines: string[] } = { size: 0, lines: [value] };
+	for (let count = 1; count <= words.length; count += 1) {
+		const per = Math.ceil(words.length / count);
+		const lines: string[] = [];
+		for (let i = 0; i < words.length; i += per) lines.push(words.slice(i, i + per).join(' '));
+		const widest = Math.max(...lines.map(labelUnits), 0.6);
+		const size = Math.min(
+			(width * MAP_LABEL_FILL) / widest,
+			(height * MAP_LABEL_FILL) / (lines.length * MAP_LABEL_LINE)
+		);
+		if (size > best.size) best = { size, lines };
+	}
+	return { mode: 'horizontal', ...best };
+}
+
+/** 줄 이름('CA'·'B1'처럼 로마자·숫자 1~4자) — 구역 이름보다 작고 진하지 않게 그린다. */
+export function isRowLabel(text: string): boolean {
+	return /^[\p{Script=Latin}\p{N}-]{1,4}$/u.test(text.trim());
+}
+
+/** 이름 비교용 — NFKC, 띄어쓰기 없앰, 소문자('기업 부스' = '기업부스'). */
+export function sameNameKey(text: string): string {
+	return text.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+}
+
+/**
+ * 같은 이름의 LABEL 글자가 안에 있는 구역·시설 id — 지도에서 그 구역 자체 이름 글자는 숨기고 LABEL만 보인다
+ * (같은 이름이 두 번 보이지 않게). 구역 목록·검색·정보 카드에는 구역 이름이 그대로 있다.
+ * 판단: 이름이 같고(sameNameKey — 띄어쓰기·전각/반각·대소문자 무시) LABEL 상자가 구역을 감싸는 사각형과
+ * 겹치거나 LABEL_NEAR_M(5m — 통로 하나) 안에 붙어 있을 때. 공식 배치도처럼 이름 글자를 구역 바로 옆·아래에
+ * 두는 경우가 많아서(코믹월드 WINTER 2026: '기업 부스'·'서울디저트페어' 글자가 구역에서 1.5~1.7m 떨어짐)
+ * '안에 있을 때'로는 못 잡는다. 이름만 같고 멀리 떨어진 글자(다른 홀의 '기업부스' 등)는 그 구역의 이름이
+ * 아니라서 숨기지 않는다. 같은 층에서 지금 화면에 그리는 LABEL만 넘긴다(LABEL이 작아 안 그려질 때는 구역
+ * 이름이 대신 보이게).
+ */
+export function zonesNamedByLabels(
+	features: readonly VenueMapFeature[],
+	labels: readonly VenueMapLabel[]
+): Set<string> {
+	const hidden = new Set<string>();
+	if (labels.length === 0) return hidden;
+	const byName = new Map<string, VenueMapLabel[]>();
+	for (const label of labels) {
+		const key = sameNameKey(label.label);
+		byName.set(key, [...(byName.get(key) ?? []), label]);
+	}
+	for (const feature of features) {
+		if (!feature.label || feature.shape.type === 'line') continue;
+		const candidates = byName.get(sameNameKey(feature.label));
+		if (!candidates) continue;
+		const box = shapeBounds(feature.shape);
+		const near = candidates.some((label) => rectGap(box, shapeBounds(label.shape)) <= LABEL_NEAR_M);
+		if (near) hidden.add(feature.id);
+	}
+	return hidden;
+}
+
+/** 구역 이름 글자가 그 구역의 이름으로 볼 만큼 가까운 거리(미터). */
+export const LABEL_NEAR_M = 5;
+
+/** 두 사각형 사이 거리(미터) — 겹치면 0. */
+function rectGap(a: MapRect, b: MapRect): number {
+	const dx = Math.max(0, a.x - (b.x + b.width), b.x - (a.x + a.width));
+	const dy = Math.max(0, a.y - (b.y + b.height), b.y - (a.y + a.height));
+	return Math.hypot(dx, dy);
 }

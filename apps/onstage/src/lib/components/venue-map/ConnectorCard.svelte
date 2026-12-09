@@ -70,6 +70,11 @@
 			<X class="size-5" aria-hidden="true" />
 		</button>
 	</div>
+	{#if feature.description}
+		<p class="mt-2 text-sm break-words whitespace-pre-line text-zinc-600 dark:text-zinc-300">
+			{feature.description}
+		</p>
+	{/if}
 	{#if connected.length === 0}
 		<p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
 			{t(locale, 'venueMap.connector.none')}

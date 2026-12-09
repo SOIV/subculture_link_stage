@@ -37,7 +37,11 @@
 		layoutBoothLabel,
 		layoutVerticalZoneLabel,
 		layoutZoneLabel,
+		isRowLabel,
+		layoutMapLabel,
 		localizeHallName,
+		MAP_LABEL_MIN_PX,
+		zonesNamedByLabels,
 		type VerticalZoneLabel
 	} from '$lib/venue-map/labels';
 	import {
@@ -47,7 +51,8 @@
 		type ColorHint,
 		type Shape,
 		type VenueMapBooth,
-		type VenueMapFeature
+		type VenueMapFeature,
+		type VenueMapLabel
 	} from '$lib/venue-map/types';
 	import FacilityIconGlyph from './FacilityIconGlyph.svelte';
 	import VerticalLabel from './VerticalLabel.svelte';
@@ -61,7 +66,8 @@
 		matchIds = null,
 		tappableIds = null,
 		selectedFeatureId = null,
-		reference = []
+		reference = [],
+		labels = []
 	}: {
 		locale: Locale;
 		features: VenueMapFeature[];
@@ -77,6 +83,8 @@
 		selectedFeatureId?: string | null;
 		/** 위층에서 흐리게 겹쳐 보일 아래층 홀(참고 윤곽). */
 		reference?: VenueMapFeature[];
+		/** 구역 이름 글자(LABEL) — 도형 없이 글자만. */
+		labels?: VenueMapLabel[];
 	} = $props();
 
 	// 건물 밖 빗금 무늬 id(페이지에 지도가 둘이어도 겹치지 않게).
@@ -133,6 +141,52 @@
 	// 회의실(202호 등)처럼 작은 방(짧은 변 40m 미만)은 줄지어 붙어 있어 바깥 글자가 겹치므로 방 **안** 가운데에.
 	const HALL_PX = 13;
 	const SMALL_ROOM_M = 40;
+
+	// 구역 이름 글자(LABEL): 상자 안 가장 크게(layoutMapLabel), 상자 회전만큼 글자도 돈다. 화면에서 9px보다
+	// 작으면 그리지 않는다. 구역 이름('청년부스')은 반투명 굵은 글자로 부스·시설 위에 얹고(가리지 않게),
+	// 줄 이름('CA')은 작은 회색 글자.
+	let mapLabels = $derived(
+		scale <= 0
+			? []
+			: labels.flatMap((item) => {
+					const layout = layoutMapLabel(
+						item.label,
+						item.shape.width,
+						item.shape.height,
+						item.writingMode
+					);
+					if (!layout || layout.size * scale < MAP_LABEL_MIN_PX) return [];
+					const [x, y] = shapeCenter(item.shape);
+					const lineH = layout.size * 1.15;
+					return [
+						{
+							id: item.id,
+							x,
+							y,
+							layout,
+							row: isRowLabel(item.label),
+							transform: rectTransform(item.shape),
+							lines:
+								layout.mode === 'horizontal'
+									? layout.lines.map((line, index) => ({
+											text: line,
+											y: y - (lineH * layout.lines.length) / 2 + lineH * (index + 0.5)
+										}))
+									: []
+						}
+					];
+				})
+	);
+
+	// 같은 이름의 LABEL 글자가 붙어 있는 구역은 구역 자체 이름을 지도에 쓰지 않는다(zonesNamedByLabels) —
+	// 지금 그리는 LABEL만 따진다(작아서 숨긴 LABEL이면 구역 이름이 대신 보인다).
+	let namedByLabel = $derived(
+		zonesNamedByLabels(
+			features,
+			labels.filter((item) => mapLabels.some((drawn) => drawn.id === item.id))
+		)
+	);
+
 	type TextLines = { text: string; y: number }[];
 	type HallText = {
 		id: string;
@@ -147,6 +201,7 @@
 	let hallLabels = $derived(
 		styled.flatMap(({ feature }): HallText[] => {
 			if (knownFeatureKind(feature.kind) !== 'HALL' || !feature.label || scale <= 0) return [];
+			if (namedByLabel.has(feature.id)) return [];
 			const box = shapeBounds(feature.shape);
 			const text = localizeHallName(locale, feature.label) ?? feature.label;
 			if (Math.min(box.width, box.height) < SMALL_ROOM_M && feature.shape.type !== 'line') {
@@ -232,6 +287,7 @@
 			const isZone =
 				kind === 'STAGE' || kind === 'AREA' || (kind === 'OTHER' && tone !== null) || eventFacility;
 			if (!isZone || feature.shape.type === 'line') return [];
+			if (namedByLabel.has(feature.id)) return [];
 			const text =
 				feature.label ??
 				(kind === 'STAGE' || eventFacility ? t(locale, `venueMap.kind.${kind}`) : null);
@@ -403,8 +459,10 @@
 		{@const kind = knownFeatureKind(feature.kind)}
 		{@const shape = feature.shape}
 		<!-- 출입구가 있는 방은 벽을 조금 굵게(1.5px) — 틈이 잘 보이게. -->
+		{@const tappable = shape.type !== 'line' && (tappableIds?.has(feature.id) ?? false)}
 		<g
-			class="pointer-events-none {className}"
+			class="{tappable ? 'cursor-pointer' : 'pointer-events-none'} {className}"
+			data-feature-id={tappable ? feature.id : undefined}
 			data-kind={kind}
 			data-tone={tone}
 			stroke-width={feature.doors?.length ? 1.5 : undefined}
@@ -447,6 +505,33 @@
 					<circle cx={shape.cx} cy={shape.cy} r={shape.r} />
 				{:else}
 					<polygon points={pointsAttr(shape.points)} />
+				{/if}
+			</g>
+		{/if}
+	{/each}
+
+	<!-- 고른 시설(설명 카드가 열린 구역 등)은 테두리를 보라색으로. -->
+	{#each styled as { feature } (feature.id)}
+		{#if feature.id === selectedFeatureId && feature.shape.type !== 'line'}
+			{@const shape = feature.shape}
+			<g
+				class="pointer-events-none fill-violet-500/10 stroke-violet-600 dark:stroke-violet-300"
+				stroke-width="2.5"
+				data-selected-feature
+			>
+				{#if shape.type === 'rect'}
+					<rect
+						x={shape.x}
+						y={shape.y}
+						width={shape.width}
+						height={shape.height}
+						transform={rectTransform(shape)}
+						vector-effect="non-scaling-stroke"
+					/>
+				{:else if shape.type === 'circle'}
+					<circle cx={shape.cx} cy={shape.cy} r={shape.r} vector-effect="non-scaling-stroke" />
+				{:else}
+					<polygon points={pointsAttr(shape.points)} vector-effect="non-scaling-stroke" />
 				{/if}
 			</g>
 		{/if}
@@ -534,6 +619,30 @@
 				{/each}
 			{/if}
 		{/if}
+	{/each}
+
+	{#each mapLabels as item (item.id)}
+		<g
+			transform={item.transform}
+			class="pointer-events-none {item.row
+				? 'fill-zinc-500 font-semibold dark:fill-zinc-400'
+				: 'fill-zinc-500/45 font-bold dark:fill-zinc-300/35'}"
+			data-map-label={item.id}
+		>
+			{#if item.layout.mode === 'horizontal'}
+				{#each item.lines as line, lineIndex (lineIndex)}
+					<text
+						x={item.x}
+						y={line.y}
+						font-size={item.layout.size}
+						text-anchor="middle"
+						dominant-baseline="central">{line.text}</text
+					>
+				{/each}
+			{:else}
+				<VerticalLabel label={item.layout} x={item.x} y={item.y} />
+			{/if}
+		</g>
 	{/each}
 
 	{#each zoneLabels as zone (zone.id)}
