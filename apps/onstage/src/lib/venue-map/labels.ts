@@ -346,7 +346,7 @@ export type VerticalZoneLabel =
 			mode: 'upright';
 			size: number;
 			/** 글자 하나씩. offset은 가운데에서 세로 거리(미터), rotate는 90° 돌려 놓을 글자. */
-			chars: { text: string; offset: number; rotate: boolean }[];
+			chars: { text: string; offset: number; rotate: boolean; dx?: number }[];
 	  }
 	| { mode: 'rotated'; size: number; text: string };
 
@@ -439,15 +439,25 @@ export function layoutMapLabel(
 	height: number,
 	mode: 'horizontal' | 'vertical'
 ): MapLabelLayout | null {
-	const value = text.trim().replace(/\s+/g, ' ');
-	if (!value || width <= 0 || height <= 0) return null;
+	const paragraphs = labelParagraphs(text);
+	if (paragraphs.length === 0 || width <= 0 || height <= 0) return null;
 	if (mode === 'vertical') {
-		const size = Math.min(
-			width * MAP_LABEL_FILL,
-			(height * MAP_LABEL_FILL) / Math.max(stackedEm(value), 1)
-		);
-		return { mode: 'upright', size, chars: stackChars(value, size) };
+		// 열(줄바꿈 \n마다 한 열) 너비 1em, 열 사이 MAP_LABEL_COLUMN_GAP.
+		const across = paragraphs.length + (paragraphs.length - 1) * MAP_LABEL_COLUMN_GAP;
+		const tall = Math.max(...paragraphs.map(stackedEm), 1);
+		const size = Math.min((width * MAP_LABEL_FILL) / across, (height * MAP_LABEL_FILL) / tall);
+		return verticalAt(paragraphs, size);
 	}
+	if (paragraphs.length > 1) {
+		// 줄바꿈(\n)으로 정한 줄 그대로 — 위에서 아래로.
+		const widest = Math.max(...paragraphs.map(labelUnits), 0.6);
+		const size = Math.min(
+			(width * MAP_LABEL_FILL) / widest,
+			(height * MAP_LABEL_FILL) / (paragraphs.length * MAP_LABEL_LINE)
+		);
+		return { mode: 'horizontal', size, lines: paragraphs };
+	}
+	const value = paragraphs[0];
 	const words = value.split(' ');
 	let best: { size: number; lines: string[] } = { size: 0, lines: [value] };
 	for (let count = 1; count <= words.length; count += 1) {
@@ -462,6 +472,35 @@ export function layoutMapLabel(
 		if (size > best.size) best = { size, lines };
 	}
 	return { mode: 'horizontal', ...best };
+}
+
+/** 세로 열 사이 간격(em). */
+const MAP_LABEL_COLUMN_GAP = 0.3;
+
+/**
+ * LABEL 글자의 줄(\n으로 나눔, 2026-12-10 계약 — '트친\n만남의 광장'). 줄마다 띄어쓰기를 하나로 줄이고
+ * 빈 줄은 뺀다. 줄바꿈이 없으면 한 줄.
+ */
+function labelParagraphs(text: string): string[] {
+	return text
+		.split(/\r?\n/)
+		.map((line) => line.trim().replace(/\s+/g, ' '))
+		.filter(Boolean);
+}
+
+/** 세로 배치 — 열마다 위에서 아래로 쌓고(열마다 세로 가운데), 첫 줄이 왼쪽 열(오너 결정 2026-12-10). */
+function verticalAt(
+	paragraphs: string[],
+	size: number
+): Extract<MapLabelLayout, { mode: 'upright' }> {
+	const step = size * (1 + MAP_LABEL_COLUMN_GAP);
+	const first = (-(paragraphs.length - 1) * step) / 2;
+	const chars = paragraphs.flatMap((column, index) =>
+		stackChars(column, size).map((char) =>
+			paragraphs.length > 1 ? { ...char, dx: first + index * step } : char
+		)
+	);
+	return { mode: 'upright', size, chars };
 }
 
 /**
@@ -484,8 +523,7 @@ export function layoutMapLabelAt(
 	if (layout.size >= min) return layout;
 	if (isRowLabel(text)) return null;
 	if (layout.mode === 'horizontal') return { ...layout, size: min };
-	const value = text.trim().replace(/\s+/g, ' ');
-	return { mode: 'upright', size: min, chars: stackChars(value, min) };
+	return verticalAt(labelParagraphs(text), min);
 }
 
 /** 줄 이름('CA'·'B1'처럼 로마자·숫자 1~4자) — 구역 이름보다 작고 진하지 않게 그린다. */

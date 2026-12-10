@@ -206,3 +206,60 @@ describe('화면에서 9px보다 작은 LABEL', () => {
 		expect(layoutMapLabelAt('아카데미존', 11, 4.19, 'horizontal', 0)).toBeNull();
 	});
 });
+
+describe('LABEL 줄바꿈(\\n)', () => {
+	it('세로: 줄마다 열, 첫 줄이 왼쪽 열, 열 사이 간격, 전체가 상자 안 가장 크게', () => {
+		const layout = layoutMapLabel('트친\n만남의 광장', 6, 20, 'vertical')!;
+		if (layout.mode !== 'upright') throw new Error('upright');
+		const left = layout.chars.filter((char) => (char.dx ?? 0) < 0).map((char) => char.text);
+		const right = layout.chars.filter((char) => (char.dx ?? 0) > 0).map((char) => char.text);
+		expect(left).toEqual(['트', '친']);
+		expect(right).toEqual(['만', '남', '의', '광', '장']);
+		// 열 2개 + 간격 0.3em, 긴 열 5.5em(띄어쓰기 반 칸)
+		expect(layout.size).toBeCloseTo(Math.min((6 * 0.92) / 2.3, (20 * 0.92) / 5.5));
+		const dxs = [...new Set(layout.chars.map((char) => char.dx))];
+		expect(dxs[1]! - dxs[0]!).toBeCloseTo(layout.size * 1.3);
+		expect(dxs[0]! + dxs[1]!).toBeCloseTo(0);
+	});
+
+	it('가로: 줄바꿈 자리에서 위아래 줄', () => {
+		const layout = layoutMapLabel('트친\n만남의 광장', 30, 10, 'horizontal')!;
+		expect(layout).toMatchObject({ mode: 'horizontal', lines: ['트친', '만남의 광장'] });
+	});
+
+	it('9px보다 작으면 여러 열도 9px로 키운다', () => {
+		const layout = layoutMapLabelAt('트친\n만남의 광장', 2, 6, 'vertical', 2.7)!;
+		expect(layout.size * 2.7).toBeCloseTo(MAP_LABEL_MIN_PX);
+		if (layout.mode !== 'upright') throw new Error('upright');
+		expect(new Set(layout.chars.map((char) => char.dx)).size).toBe(2);
+	});
+
+	it('줄바꿈 없는 LABEL은 그대로(dx 없음)', () => {
+		const layout = layoutMapLabel('기업 부스', 4.3, 26.03, 'vertical')!;
+		if (layout.mode !== 'upright') throw new Error('upright');
+		expect(layout.chars.every((char) => char.dx === undefined)).toBe(true);
+	});
+
+	it('같은 이름 비교에서 줄바꿈은 띄어쓰기처럼', () => {
+		const hidden = zonesNamedByLabels(
+			[
+				{
+					id: 'meetup-plaza',
+					kind: 'AREA',
+					label: '트친 만남의 광장',
+					shape: { type: 'rect', x: 0, y: 0, width: 20, height: 10 }
+				}
+			],
+			[
+				{
+					id: 'zone-name-meetup',
+					label: '트친\n만남의 광장',
+					writingMode: 'vertical',
+					floorKey: null,
+					shape: { type: 'rect', x: 2, y: 2, width: 4, height: 6 }
+				}
+			]
+		);
+		expect([...hidden]).toEqual(['meetup-plaza']);
+	});
+});
