@@ -38,9 +38,8 @@
 		layoutVerticalZoneLabel,
 		layoutZoneLabel,
 		isRowLabel,
-		layoutMapLabel,
+		layoutMapLabelAt,
 		localizeHallName,
-		MAP_LABEL_MIN_PX,
 		zonesNamedByLabels,
 		type VerticalZoneLabel
 	} from '$lib/venue-map/labels';
@@ -143,19 +142,20 @@
 	const SMALL_ROOM_M = 40;
 
 	// 구역 이름 글자(LABEL): 상자 안 가장 크게(layoutMapLabel), 상자 회전만큼 글자도 돈다. 화면에서 9px보다
-	// 작으면 그리지 않는다. 구역 이름('청년부스')은 반투명 굵은 글자로 부스·시설 위에 얹고(가리지 않게),
+	// 작으면 줄 이름은 숨기고 구역 이름은 9px로 키운다(layoutMapLabelAt). 구역 이름('청년부스')은 반투명 굵은 글자로 부스·시설 위에 얹고(가리지 않게),
 	// 줄 이름('CA')은 작은 회색 글자.
 	let mapLabels = $derived(
 		scale <= 0
 			? []
 			: labels.flatMap((item) => {
-					const layout = layoutMapLabel(
+					const layout = layoutMapLabelAt(
 						item.label,
 						item.shape.width,
 						item.shape.height,
-						item.writingMode
+						item.writingMode,
+						scale
 					);
-					if (!layout || layout.size * scale < MAP_LABEL_MIN_PX) return [];
+					if (!layout) return [];
 					const [x, y] = shapeCenter(item.shape);
 					const lineH = layout.size * 1.15;
 					return [

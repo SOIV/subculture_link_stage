@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isRowLabel, layoutMapLabel, sameNameKey, zonesNamedByLabels } from './labels';
+import {
+	isRowLabel,
+	layoutMapLabel,
+	layoutMapLabelAt,
+	MAP_LABEL_MIN_PX,
+	sameNameKey,
+	zonesNamedByLabels
+} from './labels';
 import { sanitizeVenueMap, type VenueMap, type VenueMapFeature } from './types';
 
 const base: VenueMap = {
@@ -172,5 +179,30 @@ describe('같은 이름이 두 번 보이지 않게', () => {
 			[label('far', '기업 부스', 25.1, 0), label('youth-label', '청년부스', 105, 5)]
 		);
 		expect(hidden.size).toBe(0);
+	});
+});
+
+describe('화면에서 9px보다 작은 LABEL', () => {
+	it('구역 이름은 숨기지 않고 9px로 키운다(가로·세로)', () => {
+		// 아카데미존 11m × 4.19m를 첫 화면 배율(약 2.7px/m)로 — 그대로면 약 5.5px.
+		const scale = 2.7;
+		expect(layoutMapLabel('아카데미존', 11, 4.19, 'horizontal')!.size * scale).toBeLessThan(9);
+		const wide = layoutMapLabelAt('아카데미존', 11, 4.19, 'horizontal', scale)!;
+		expect(wide).toMatchObject({ mode: 'horizontal', lines: ['아카데미존'] });
+		expect(wide.size * scale).toBeCloseTo(MAP_LABEL_MIN_PX);
+		const tall = layoutMapLabelAt('기업 부스', 1, 6, 'vertical', scale)!;
+		if (tall.mode !== 'upright') throw new Error('upright');
+		expect(tall.size * scale).toBeCloseTo(MAP_LABEL_MIN_PX);
+		const [a, b] = tall.chars.map((char) => char.offset);
+		expect(b - a).toBeCloseTo(tall.size);
+	});
+
+	it('충분히 크면 그대로, 줄 이름(CA)은 작으면 숨긴다', () => {
+		expect(layoutMapLabelAt('청년부스', 52.09, 17.96, 'horizontal', 3)).toEqual(
+			layoutMapLabel('청년부스', 52.09, 17.96, 'horizontal')
+		);
+		expect(layoutMapLabelAt('CA', 3.11, 2.39, 'horizontal', 2.7)).toBeNull();
+		expect(layoutMapLabelAt('CA', 3.11, 2.39, 'horizontal', 10)).not.toBeNull();
+		expect(layoutMapLabelAt('아카데미존', 11, 4.19, 'horizontal', 0)).toBeNull();
 	});
 });

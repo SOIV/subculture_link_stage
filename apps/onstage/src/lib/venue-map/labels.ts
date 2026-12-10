@@ -464,6 +464,30 @@ export function layoutMapLabel(
 	return { mode: 'horizontal', ...best };
 }
 
+/**
+ * 지금 확대 수준(scale = 1m당 픽셀)에서 그릴 LABEL 배치. 화면에서 MAP_LABEL_MIN_PX(9px)보다 작아지면
+ * - 줄 이름('CA' 등, isRowLabel)은 숨긴다(null) — 확대하면 보인다.
+ * - 구역 이름은 숨기지 않고 9px로 키워 그린다(가운데 기준, 상자를 조금 넘쳐도 된다 — 오너 결정 2026-12-10).
+ *   그래서 구역 이름 LABEL은 늘 보이고, 같은 이름 구역의 자체 이름 글자는 늘 숨는다(zonesNamedByLabels).
+ */
+export function layoutMapLabelAt(
+	text: string,
+	width: number,
+	height: number,
+	mode: 'horizontal' | 'vertical',
+	scale: number
+): MapLabelLayout | null {
+	if (scale <= 0) return null;
+	const layout = layoutMapLabel(text, width, height, mode);
+	if (!layout) return null;
+	const min = MAP_LABEL_MIN_PX / scale;
+	if (layout.size >= min) return layout;
+	if (isRowLabel(text)) return null;
+	if (layout.mode === 'horizontal') return { ...layout, size: min };
+	const value = text.trim().replace(/\s+/g, ' ');
+	return { mode: 'upright', size: min, chars: stackChars(value, min) };
+}
+
 /** 줄 이름('CA'·'B1'처럼 로마자·숫자 1~4자) — 구역 이름보다 작고 진하지 않게 그린다. */
 export function isRowLabel(text: string): boolean {
 	return /^[\p{Script=Latin}\p{N}-]{1,4}$/u.test(text.trim());
