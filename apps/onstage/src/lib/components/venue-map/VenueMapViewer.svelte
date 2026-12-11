@@ -45,6 +45,7 @@
 		booths,
 		selectedId = null,
 		matchIds = null,
+		absentIds = null,
 		focusRequest = null,
 		fitRect = null,
 		homeRect = null,
@@ -69,6 +70,8 @@
 		booths: VenueMapBooth[];
 		selectedId?: string | null;
 		matchIds?: ReadonlySet<string> | null;
+		/** 고른 날짜에 참가하지 않는 부스 id(흐리게). */
+		absentIds?: ReadonlySet<string> | null;
 		/**
 		 * 이 범위(부스·무대 등)로 화면을 옮긴다. seq가 바뀔 때마다 다시 옮긴다(같은 것을 또 골라도).
 		 * 이미 더 크게 보고 있으면 배율은 줄이지 않는다(focusView).
@@ -501,6 +504,7 @@
 				scale={labelScale}
 				{selectedId}
 				{matchIds}
+				{absentIds}
 				{tappableIds}
 				{selectedFeatureId}
 				{reference}

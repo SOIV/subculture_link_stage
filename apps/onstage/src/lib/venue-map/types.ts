@@ -188,6 +188,9 @@ export type VenueMapCategory = {
 	name: { ko: string; en: string; ja: string };
 };
 
+/** 하루치 부스 이름. date는 행사 현지 날짜(YYYY-MM-DD). */
+export type VenueMapDayEntry = { date: string; name: string | null };
+
 export type VenueMapBooth = {
 	id: string;
 	/** 회차 안에서 유일한 부스 번호(예: 'A-12'). */
@@ -208,6 +211,12 @@ export type VenueMapBooth = {
 	logoUrl?: string | null;
 	/** 어느 층인지(floors의 key). 없으면 첫 층. */
 	floorKey?: string | null;
+	/**
+	 * 날마다 다른 부스의 날짜별 이름(2026-12-12 계약 추가, 날짜 오름차순) — $lib/venue-map/days.ts. 기간 내내
+	 * 같은 부스는 빈 배열(name을 쓴다). 비어 있지 않은데 고른 날짜가 없으면 그날은 참가하지 않는다. 이 칸이
+	 * 생기기 전 응답에는 없다 — sanitizeVenueMap이 빈 배열로 채운다.
+	 */
+	dayEntries?: VenueMapDayEntry[];
 };
 
 /** 공식 배치도. imageUrl은 이용 조건이 이미지 표시를 허용한 곳만 있다(기본 null — 그때는 url 링크만). */
@@ -352,6 +361,24 @@ function toMapLabel(feature: VenueMapFeature): VenueMapLabel | null {
 	};
 }
 
+/** 날짜별 이름 — 날짜 모양이 틀린 것은 빼고 날짜 순서로. 칸이 없거나 배열이 아니면 빈 배열. */
+function toDayEntries(value: unknown): VenueMapDayEntry[] {
+	if (!Array.isArray(value)) return [];
+	return value
+		.filter(
+			(entry): entry is { date: string; name?: unknown } =>
+				isObject(entry) &&
+				typeof entry.date === 'string' &&
+				/^\d{4}-\d{2}-\d{2}$/.test(entry.date) &&
+				!Number.isNaN(Date.parse(entry.date))
+		)
+		.map(({ date, name }) => ({
+			date,
+			name: typeof name === 'string' && name.trim() ? name.trim() : null
+		}))
+		.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
 /** 그릴 수 없는 시설·부스(도형이 틀린 것), 모양이 다른 배치도·bounds를 빼고 돌려준다. */
 export function sanitizeVenueMap(map: VenueMap): VenueMap {
 	const bounds = map.bounds;
@@ -402,7 +429,8 @@ export function sanitizeVenueMap(map: VenueMap): VenueMap {
 				...booth,
 				category: isCategory(booth.category) ? booth.category : null,
 				logoUrl: typeof booth.logoUrl === 'string' && booth.logoUrl ? booth.logoUrl : null,
-				floorKey: optionalKey(booth.floorKey)
+				floorKey: optionalKey(booth.floorKey),
+				dayEntries: toDayEntries(booth.dayEntries)
 			})),
 		categories: Array.isArray(map.categories) ? map.categories.filter(isCategory) : [],
 		floors: Array.isArray(map.floors) ? uniqueByKey(map.floors.filter(isFloor)) : []

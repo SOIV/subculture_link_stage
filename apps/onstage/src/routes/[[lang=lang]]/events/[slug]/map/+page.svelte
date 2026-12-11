@@ -18,8 +18,19 @@
 	import Search from '@lucide/svelte/icons/search';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import X from '@lucide/svelte/icons/x';
+	import { now } from '$lib/clock.svelte';
+	import { eventPeriod } from '$lib/format';
 	import { localeHref, t, tv } from '$lib/i18n';
 	import { safeExternalUrl } from '$lib/url';
+	import {
+		boothOnDate,
+		dayLabel,
+		defaultDate,
+		eventDates,
+		hasDayEntries,
+		isAbsent,
+		otherDayMatch
+	} from '$lib/venue-map/days';
 	import { contentBounds, shapeBounds, unionRects } from '$lib/venue-map/geometry';
 	import {
 		connectedFloors,
@@ -147,6 +158,28 @@
 		selectedFeatureId = counterpart?.id ?? null;
 	}
 
+	// --- 날짜 --------------------------------------------------------------------------------------
+	// 날마다 다른 부스(dayEntries)가 있는 배치도에서만 날짜를 고른다. 날짜는 행사 기간에서 만들고, 처음은 오늘(행사
+	// 현지 날짜, 기간 밖이면 첫날). 화면(칸·목록·검색·카드)에는 고른 날짜의 이름으로 바꾼 dayBooths를 쓴다.
+	let period = $derived(eventPeriod(event));
+	let dates = $derived(hasDayEntries(booths) ? eventDates(period) : []);
+	let dateChoice = $state<string | null>(null);
+	let currentDate = $derived(
+		dateChoice !== null && dates.includes(dateChoice)
+			? dateChoice
+			: defaultDate(dates, now(), period.timezone)
+	);
+	let showDays = $derived(dates.length > 1);
+	let dayBooths = $derived(
+		currentDate === null ? booths : booths.map((booth) => boothOnDate(booth, currentDate))
+	);
+	let floorDayBooths = $derived(
+		dayBooths.filter((item) => onFloor(item, currentFloor, firstFloor))
+	);
+	let absentIds = $derived(
+		new Set(booths.filter((booth) => isAbsent(booth, currentDate)).map((booth) => booth.id))
+	);
+
 	// --- 홀 바로 가기 칩 -----------------------------------------------------------------------------
 	// 지금 층에서 행사가 쓰는 이름 있는 홀(5A홀·5B홀처럼 나뉜 홀도 각각). 둘 이상일 때만 칩을 보인다.
 	// 로비·통로·건물 밖은 칩에 넣지 않는다(2단계 판단 — 길고 가는 구역이라 꽉 차게 맞추면 띠만 보이고,
@@ -196,6 +229,8 @@
 		halls.find((hall) => hall.key === hallKey)?.rect ?? floorRect
 	);
 	let showChips = $derived(floors.length > 1 || halls.length > 1);
+	// 휴대폰은 날짜 버튼도 배치도 위 칩 줄에 둔다(PC는 검색창 옆).
+	let showOverlayChips = $derived(showChips || showDays);
 
 	// --- 검색·선택 -----------------------------------------------------------------------------------
 	let mode = $state<'map' | 'list'>('map');
@@ -204,7 +239,7 @@
 	let focusRequest = $state<{ rect: MapRect; seq: number } | null>(null);
 	let resultsOpen = $state(false);
 
-	let matches = $derived(searchBooths(booths, query));
+	let matches = $derived(searchBooths(dayBooths, query));
 	// 검색에 무대 포함(오너 결정 2026-12-03) — 무대·이름 있는 구역.
 	let zoneMatches = $derived(searchZones(features, query, t(locale, 'venueMap.kind.STAGE')));
 	let resultCount = $derived(matches.length + zoneMatches.length);
@@ -215,14 +250,14 @@
 			? new Set(matches.map((booth) => booth.id))
 			: null
 	);
-	let selected = $derived(floorBooths.find((booth) => booth.id === selectedId) ?? null);
+	let selected = $derived(floorDayBooths.find((booth) => booth.id === selectedId) ?? null);
 	// 지도 위 카드(부스 또는 계단·에스컬레이터)가 떠 있는지.
 	let cardOpen = $derived(selected !== null || selectedFeature !== null);
 	let categories = $derived(map?.categories ?? []);
 	let byCategory = $derived(hasCategories(booths, categories));
 	// 목록 묶음: 공식 분류 순서(분류 없는 부스는 '기타'), 분류가 하나도 없는 지도면 구역(홀) 이름으로.
 	let groups = $derived.by(() => {
-		const list = searching ? matches : booths;
+		const list = searching ? matches : dayBooths;
 		if (byCategory) {
 			return groupBoothsByCategory(list, categories, locale).map((group) => ({
 				key: group.key === null ? 'other:' : `category:${group.key}`,
@@ -325,7 +360,7 @@
 	let sidePanelWidth = $state(0);
 	let chipsHeight = $state(0);
 	let cardHeight = $state(0);
-	let chipsTop = $derived(showChips && chipsHeight > 0 ? chipsHeight + 8 : 0);
+	let chipsTop = $derived(showOverlayChips && chipsHeight > 0 ? chipsHeight + 8 : 0);
 	let insets = $derived.by<Insets>(() => {
 		if (fullscreen || !app) {
 			// 휴대폰 세로 전체 화면은 카드가 아래를 덮는다.
@@ -365,6 +400,7 @@
 		mode = 'map';
 		fullscreen = false;
 		floorChoice = null;
+		dateChoice = null;
 		hallKey = null;
 		selectedFeatureId = null;
 		sheetSnap = 'peek';
@@ -394,6 +430,9 @@
 	}
 
 	function choose(booth: VenueMapBooth) {
+		// 다른 날 이름으로 찾은 부스면 그 날짜로 바꿔 찾은 동아리가 보이게.
+		const other = searching ? otherDayMatch(booth, query, currentDate) : null;
+		if (other) dateChoice = other.date;
 		showFloorOf(booth);
 		focusOn(shapeBounds(booth.shape));
 		selectedId = booth.id;
@@ -439,6 +478,8 @@
 		'inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors sm:h-9 sm:flex-none';
 	const chipClass =
 		'inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors';
+	const dayBadgeClass =
+		'shrink-0 rounded-md bg-violet-100 px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-violet-700 tabular-nums dark:bg-violet-500/20 dark:text-violet-300';
 	const chipOn =
 		'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900';
 	const chipOff =
@@ -522,6 +563,7 @@
 							</li>
 						{/each}
 						{#each matches.slice(0, MAX_RESULTS) as booth (booth.id)}
+							{@const other = otherDayMatch(booth, query, currentDate)}
 							<li>
 								<button
 									type="button"
@@ -533,8 +575,17 @@
 										>{booth.number}</span
 									>
 									<span class="min-w-0 flex-1 truncate"
-										>{booth.name ?? t(locale, 'venueMap.booth.noName')}</span
+										>{other?.name ?? booth.name ?? t(locale, 'venueMap.booth.noName')}</span
 									>
+									{#if other}
+										<span class={dayBadgeClass}>{dayLabel(locale, other.date)}</span>
+									{:else if currentDate && absentIds.has(booth.id)}
+										<span class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400"
+											>{tv(locale, 'venueMap.day.absent', {
+												date: dayLabel(locale, currentDate)
+											})}</span
+										>
+									{/if}
 									{#if booth.category || booth.area}
 										<span class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400"
 											>{booth.category
@@ -552,6 +603,38 @@
 	</div>
 {/snippet}
 
+{#snippet daySwitch(overlay: boolean)}
+	<!-- 날짜 전환(날마다 다른 부스가 있는 배치도만). 배치도 위 칩 줄에서는 층 버튼, 그 밖에는 배치도/목록 전환과 같은 모양. -->
+	<div
+		role="group"
+		aria-label={t(locale, 'venueMap.days.label')}
+		class="flex gap-1 p-1 {overlay
+			? 'shrink-0 rounded-full bg-white/95 shadow-sm backdrop-blur dark:bg-zinc-900/95'
+			: 'rounded-xl bg-zinc-200/70 dark:bg-white/[0.06]'}"
+	>
+		{#each dates as date (date)}
+			<button
+				type="button"
+				aria-pressed={currentDate === date}
+				onclick={() => (dateChoice = date)}
+				class={overlay
+					? `inline-flex h-7 items-center rounded-full px-3 text-sm font-semibold whitespace-nowrap tabular-nums transition-colors ${
+							currentDate === date
+								? 'bg-zinc-900 text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-900'
+								: 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+						}`
+					: `${segmentClass} whitespace-nowrap tabular-nums ${
+							currentDate === date
+								? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-50'
+								: 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+						}`}
+			>
+				{dayLabel(locale, date)}
+			</button>
+		{/each}
+	</div>
+{/snippet}
+
 {#snippet chipsRow(overlay: boolean)}
 	<!-- 층 버튼(층이 둘 이상일 때)과 홀 바로 가기 칩(홀이 둘 이상일 때). 휴대폰에서는 옆으로 밀어 본다. -->
 	<div
@@ -559,6 +642,9 @@
 			? 'px-3 py-2'
 			: '-mx-4 px-4 pb-0.5 sm:mx-0 sm:flex-wrap sm:px-0'}"
 	>
+		{#if overlay && showDays}
+			{@render daySwitch(true)}
+		{/if}
 		{#if floors.length > 1}
 			<div
 				role="group"
@@ -666,17 +752,35 @@
 				>
 					{#each group.booths as booth (booth.id)}
 						{@const href = safeExternalUrl(booth.url)}
+						{@const absent = absentIds.has(booth.id)}
+						{@const other = searching ? otherDayMatch(booth, query, currentDate) : null}
 						<li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
 							<span class="w-14 shrink-0 font-semibold tabular-nums">{booth.number}</span>
 							<!-- 이름 칸이 좁아지면(휴대폰, 버튼 두 개) 버튼이 다음 줄로 내려가게 최소 폭을 둔다. -->
 							<span class="min-w-0 flex-1 basis-40">
-								<span class="break-words {booth.name ? '' : 'text-zinc-500 dark:text-zinc-400'}"
+								<span
+									class="break-words {booth.name && !absent
+										? ''
+										: 'text-zinc-500 dark:text-zinc-400'}"
 									>{booth.name ?? t(locale, 'venueMap.booth.noName')}</span
 								>
 								{#if byCategory && booth.area}
 									<span class="ml-1.5 text-xs whitespace-nowrap text-zinc-500 dark:text-zinc-400"
 										>{localizeHallName(locale, booth.area)}</span
 									>
+								{/if}
+								{#if absent && currentDate}
+									<span class="block text-xs text-zinc-600 dark:text-zinc-300"
+										>{tv(locale, 'venueMap.day.absent', {
+											date: dayLabel(locale, currentDate)
+										})}</span
+									>
+								{/if}
+								{#if other}
+									<span class="mt-1 flex items-center gap-1.5">
+										<span class={dayBadgeClass}>{dayLabel(locale, other.date)}</span>
+										<span class="min-w-0 break-words">{other.name}</span>
+									</span>
 								{/if}
 							</span>
 							<span class="flex shrink-0 items-center gap-1">
@@ -721,9 +825,10 @@
 		{locale}
 		content={content!}
 		features={floorFeatures}
-		booths={floorBooths}
+		booths={floorDayBooths}
 		{selectedId}
 		{matchIds}
+		{absentIds}
 		{focusRequest}
 		{fitRect}
 		homeRect={floorRect}
@@ -745,6 +850,8 @@
 				<BoothCard
 					{locale}
 					booth={selected}
+					date={currentDate}
+					{dates}
 					bind:height={cardHeight}
 					placement={cardPlacement}
 					style={cardStyle}
@@ -812,7 +919,7 @@
 					class={fullscreenLegend}
 				/>
 			{:else}
-				{#if showChips}
+				{#if showOverlayChips}
 					<div
 						class="pointer-events-none absolute top-0 right-0 [&>*]:pointer-events-auto"
 						style="left: {landscapePhone ? sidePanelWidth : 0}px"
@@ -878,6 +985,9 @@
 								: t(locale, 'venueMap.search.none')}
 						</p>
 					{/if}
+					{#if showDays}
+						{@render daySwitch(false)}
+					{/if}
 					{@render listContent()}
 					<p class="text-xs text-zinc-500 dark:text-zinc-400">
 						{tv(locale, 'venueMap.boothCount', { n: booths.length })} · {t(
@@ -937,6 +1047,10 @@
 
 				<div class="flex flex-col gap-2 sm:flex-row sm:items-start">
 					{@render searchBox(true)}
+
+					{#if showDays}
+						{@render daySwitch(false)}
+					{/if}
 
 					<!-- 지도 ↔ 목록. 목록은 지도와 같은 내용을 글로 보여 주는 대체 보기다. -->
 					<div

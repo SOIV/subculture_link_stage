@@ -9,6 +9,7 @@
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import X from '@lucide/svelte/icons/x';
 	import { t, tv, type Locale } from '$lib/i18n';
+	import { dayLabel, isAbsent } from '$lib/venue-map/days';
 	import { localizeHallName } from '$lib/venue-map/labels';
 	import { categoryName } from '$lib/venue-map/search';
 	import type { VenueMapBooth } from '$lib/venue-map/types';
@@ -17,6 +18,8 @@
 	let {
 		locale,
 		booth,
+		date = null,
+		dates = [],
 		onclose,
 		height = $bindable(0),
 		placement = 'inset-x-3 bottom-3 sm:top-3 sm:right-auto sm:bottom-auto sm:w-80',
@@ -24,6 +27,9 @@
 	}: {
 		locale: Locale;
 		booth: VenueMapBooth;
+		/** 고른 날짜(날마다 다른 부스가 없는 배치도면 null)와 행사 날짜 전부. booth.name은 고른 날짜의 이름. */
+		date?: string | null;
+		dates?: readonly string[];
 		onclose: () => void;
 		/** 카드 높이(px) — 휴대폰에서 지도가 카드에 가린 부스를 비켜 맞출 때 쓴다. */
 		height?: number;
@@ -31,6 +37,17 @@
 		placement?: string;
 		style?: string;
 	} = $props();
+
+	// 날마다 다른 부스면 날짜별 이름을 모두 보여 준다(참가하지 않는 날 포함).
+	let absent = $derived(isAbsent(booth, date));
+	let days = $derived(
+		booth.dayEntries?.length
+			? dates.map((day) => ({
+					day,
+					entry: booth.dayEntries?.find((item) => item.date === day) ?? null
+				}))
+			: []
+	);
 
 	let href = $derived(safeExternalUrl(booth.url));
 	let logo = $derived.by(() => {
@@ -100,10 +117,17 @@
 				{/if}
 			</p>
 			<p
-				class="mt-1 font-medium break-words {booth.name ? '' : 'text-zinc-500 dark:text-zinc-400'}"
+				class="mt-1 font-medium break-words {booth.name && !absent
+					? ''
+					: 'text-zinc-500 dark:text-zinc-400'}"
 			>
 				{booth.name ?? t(locale, 'venueMap.booth.noName')}
 			</p>
+			{#if absent && date}
+				<p class="mt-0.5 text-sm text-zinc-700 dark:text-zinc-300">
+					{tv(locale, 'venueMap.day.absent', { date: dayLabel(locale, date) })}
+				</p>
+			{/if}
 		</div>
 		<button
 			type="button"
@@ -114,6 +138,24 @@
 			<X class="size-5" aria-hidden="true" />
 		</button>
 	</div>
+	{#if days.length > 0}
+		<dl
+			class="mt-3 space-y-1 border-t border-zinc-900/[0.06] pt-3 text-sm dark:border-white/[0.08]"
+		>
+			{#each days as { day, entry } (day)}
+				<div class="flex gap-3 {day === date ? 'font-medium' : ''}">
+					<dt class="shrink-0 text-zinc-500 tabular-nums dark:text-zinc-400">
+						{dayLabel(locale, day)}
+					</dt>
+					<dd class="min-w-0 break-words {entry?.name ? '' : 'text-zinc-500 dark:text-zinc-400'}">
+						{entry
+							? (entry.name ?? t(locale, 'venueMap.booth.noName'))
+							: t(locale, 'venueMap.day.none')}
+					</dd>
+				</div>
+			{/each}
+		</dl>
+	{/if}
 	{#if href}
 		<a
 			{href}

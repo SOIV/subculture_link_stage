@@ -27,7 +27,7 @@ export function compareBoothNumbers(a: string, b: string): number {
 
 /**
  * 검색어에 맞는 부스. 순서: 번호가 똑같은 것 → 번호가 검색어로 시작하는 것 → 이름이 검색어로 시작하는 것
- * → 번호·이름·구역에 검색어가 들어 있는 것. 같은 묶음 안에서는 번호 순서.
+ * → 번호·이름·구역에 검색어가 들어 있는 것 → 다른 날 이름(dayEntries)에만 들어 있는 것. 같은 묶음 안에서는 번호 순서.
  */
 export function searchBooths(booths: VenueMapBooth[], query: string): VenueMapBooth[] {
 	const text = normalizeText(query);
@@ -44,6 +44,10 @@ export function searchBooths(booths: VenueMapBooth[], query: string): VenueMapBo
 		else if (name.startsWith(text)) rank = 2;
 		else if ((number && boothNumber.includes(number)) || name.includes(text) || area.includes(text))
 			rank = 3;
+		else if (
+			booth.dayEntries?.some((entry) => entry.name && normalizeText(entry.name).includes(text))
+		)
+			rank = 4;
 		if (rank >= 0) ranked.push({ booth, rank });
 	}
 	return ranked

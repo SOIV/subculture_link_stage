@@ -63,6 +63,7 @@
 		scale,
 		selectedId = null,
 		matchIds = null,
+		absentIds = null,
 		tappableIds = null,
 		selectedFeatureId = null,
 		reference = [],
@@ -76,6 +77,8 @@
 		selectedId?: string | null;
 		/** 검색 중이면 맞는 부스 id들(나머지는 흐리게), 아니면 null. */
 		matchIds?: ReadonlySet<string> | null;
+		/** 고른 날짜에 참가하지 않는 부스 id(흐리게). */
+		absentIds?: ReadonlySet<string> | null;
 		/** 누를 수 있는 시설 아이콘(층을 잇는 계단·에스컬레이터·엘리베이터) id. */
 		tappableIds?: ReadonlySet<string> | null;
 		/** 지금 고른 시설(아이콘에 고리를 두른다). */
@@ -553,12 +556,15 @@
 	{#each booths as booth, index (booth.id)}
 		{@const shape = booth.shape}
 		{@const selected = booth.id === selectedId}
-		{@const dimmed = matchIds !== null && !matchIds.has(booth.id) && !selected}
+		{@const absent = absentIds?.has(booth.id) ?? false}
+		{@const dimmed = !selected && (absent || (matchIds !== null && !matchIds.has(booth.id)))}
+		<!-- 그날 참가하지 않는 부스는 골라도 조금 흐리게. -->
+		{@const opacity = dimmed ? 'opacity-30' : absent ? 'opacity-60' : ''}
 		{@const matched = matchIds !== null && matchIds.has(booth.id) && !selected}
 		{@const label = boothLabels[index]}
 		<g
 			data-booth-id={booth.id}
-			class="cursor-pointer transition-opacity {dimmed ? 'opacity-30' : ''} {selected
+			class="cursor-pointer transition-opacity {opacity} {selected
 				? 'fill-violet-600 stroke-violet-800 dark:fill-violet-500 dark:stroke-violet-200'
 				: matched
 					? 'fill-amber-200 stroke-amber-600 dark:fill-amber-500/40 dark:stroke-amber-300'
@@ -601,8 +607,7 @@
 				dominant-baseline="central"
 				class="pointer-events-none font-semibold tabular-nums {selected
 					? 'fill-white'
-					: 'fill-zinc-800 dark:fill-zinc-100'} {dimmed ? 'opacity-30' : ''}"
-				>{label.number.text}</text
+					: 'fill-zinc-800 dark:fill-zinc-100'} {opacity}">{label.number.text}</text
 			>
 			{#if label.name}
 				{#each label.name.lines as line, lineIndex (lineIndex)}
@@ -614,7 +619,7 @@
 						dominant-baseline="central"
 						class="pointer-events-none {selected
 							? 'fill-violet-100'
-							: 'fill-zinc-600 dark:fill-zinc-300'} {dimmed ? 'opacity-30' : ''}">{line.text}</text
+							: 'fill-zinc-600 dark:fill-zinc-300'} {opacity}">{line.text}</text
 					>
 				{/each}
 			{/if}

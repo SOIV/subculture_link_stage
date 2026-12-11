@@ -88,6 +88,7 @@ scripts/status-*.mjs          상태 페이지 가짜 데이터(status:seed)·�
 - 데이터: `GET /v1/events/{slug}/venue-map`(상태·도형·부스, 좌표는 SVG와 같고 1 = 1m). 행사 상세 응답의 `venueMap`(상태·갱신 시각, 없으면 null)으로 상세에 '행사장 지도' 칸을 띄우고, 지도 본문은 지도 페이지에서만 받는다. 지도가 그려져 있으면 상세를 연 뒤 지도 데이터를 미리 받아 service worker가 저장한다(오프라인).
 - 상태: `NOT_PUBLISHED`(공식 배치도 미공개) · `DRAWING`(SCLS 작업 중, 공식 배치도 링크) · `READY`(지도) · `UPDATING`(기존 지도 + 새 공식 배치도 링크). 그린 지도에는 늘 "공식 배치도 기준 · 비공식"·기준 날짜·출처 링크를 붙인다. 공식 배치도 이미지는 API가 `imageUrl`을 줄 때만 원본 주소로 띄운다(CSP `img-src`에 `https:`).
 - 화면: 끌어서 이동, 두 손가락·휠·버튼으로 확대, 방향키·+/−·0, 부스를 누르면 카드(번호·이름·구역·공식 페이지), 번호·이름 검색(하이픈·전각 무시), 같은 내용의 목록 보기(구역별, 시설 포함).
+- 날짜 전환: 부스의 `dayEntries`(날짜별 이름, `[{ date, name }]`)가 하나라도 채워진 배치도에서만 나온다. 날짜는 행사 기간에서 만들고, 처음은 오늘(행사 현지 날짜, 기간 밖이면 첫날). 빈 배열이거나 칸이 없으면 늘 `name`을 쓰고, 고른 날짜가 없는 부스는 그날 참가하지 않는 것으로 보인다(`src/lib/venue-map/days.ts`).
 - 가짜 데이터로 보기(개발 서버만): 행사 상세나 지도 주소 끝에 `?mapDemo=ready`(`not-published`·`drawing`·`updating`). 운영 빌드에서는 이 분기가 빠진다. `src/lib/venue-map/api-example.response.ko.json`은 scls-platform이 만든 실제 예시 응답이고 계약 테스트에 쓴다.
 
 ## 새 버전 재현·진단
