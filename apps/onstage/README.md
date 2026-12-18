@@ -47,6 +47,8 @@ src/
 │  ├─ sw/cache.ts            service worker 캐시 도우미(저장 실패해도 네트워크 응답 유지)
 │  ├─ url.ts                 외부 주소를 http(s)만 링크로 만들기
 │  ├─ filters.ts             행사 목록의 검색·필터 조건(URL 쿼리와 1:1)
+│  ├─ event-list-load.ts     행사 일정 목록·행사 달력이 같이 쓰는 load(조건 읽기·API 호출)
+│  ├─ calendar.ts            행사 달력: 달 이동, 주 칸, 행사 현지 날짜 범위, 주마다 가로 막대 배치·+N
 │  ├─ components/            Header, SettingsMenu(언어·화면 모드), Footer, EventCard, SeriesCard,
 │                            EditionPhaseBadge(회차 상태),
 │                            FilterBar(휴대폰에서는 아래에서 올라오는 시트), CountryBadge(국기),
@@ -62,7 +64,7 @@ src/
    ├─ api/status/summary/    상태 요약 JSON(Backstage 홈용, CORS *)
    ├─ api/status/manage/     서버 간 상태 관리 API(SCLS API만 부름, 비밀키)
    └─ [[lang=lang]]/         status(서비스 상태), 메인(/), series(행사 목록 — 시리즈), series/[slug](시리즈 상세·연혁),
-                             events(행사 일정 목록+검색+필터), events/[slug](상세), events/[slug]/map(행사장 지도), +error,
+                             events(행사 일정 목록+검색+필터), calendar/[[month]](행사 달력 — 같은 필터, /calendar/2026-12), events/[slug](상세), events/[slug]/map(행사장 지도), +error,
                              manifest.webmanifest(언어별 설치 정보)
 static/icons/                 앱 아이콘(임시 — 디자인 확정 전)
 migrations/                   상태 페이지 D1 스키마(*.sql)

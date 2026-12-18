@@ -23,7 +23,9 @@
 			path: '/events',
 			label: t(locale, 'nav.events'),
 			short: t(locale, 'nav.events.short'),
-			current: basePath === '/events'
+			// 행사 달력(/calendar, /calendar/2026-12)은 같은 일정을 달력으로 보는 화면이라 이 메뉴를 켠다.
+			current:
+				basePath === '/events' || basePath === '/calendar' || basePath.startsWith('/calendar/')
 		}
 	]);
 </script>

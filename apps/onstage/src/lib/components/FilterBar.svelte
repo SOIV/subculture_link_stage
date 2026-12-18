@@ -15,7 +15,8 @@
 		tagGroups,
 		filters,
 		count,
-		invalidFields = []
+		invalidFields = [],
+		path = '/events'
 	}: {
 		locale: Locale;
 		tagGroups: TagGroup[];
@@ -24,6 +25,8 @@
 		count: number;
 		/** 알아볼 수 없어서 빼고 찾은 조건 칸(from/to). 그 칸에 안내를 붙인다. */
 		invalidFields?: string[];
+		/** 조건을 적용·초기화할 화면(로케일 없는 경로). 행사 달력은 보고 있는 달(/calendar/2026-12)을 넘긴다. */
+		path?: string;
 	} = $props();
 
 	let dateInvalid = $derived(invalidFields.includes('from') || invalidFields.includes('to'));
@@ -141,7 +144,7 @@
 	function onsubmit(event: SubmitEvent) {
 		event.preventDefault();
 		const query = formQuery(new FormData(event.currentTarget as HTMLFormElement));
-		void goto(localeHref(locale, '/events') + (query ? `?${query}` : ''), {
+		void goto(localeHref(locale, path) + (query ? `?${query}` : ''), {
 			keepFocus: true,
 			noScroll: true
 		});
@@ -173,7 +176,7 @@
 <!-- 넓은 화면에서는 검색 한 줄 + 조건 5칸 한 줄로 끝난다(국가·참가 방식·티켓 방식·기간). -->
 <form
 	method="GET"
-	action={localeHref(locale, '/events')}
+	action={localeHref(locale, path)}
 	{onsubmit}
 	class="sm:rounded-2xl sm:border sm:border-zinc-900/[0.08] sm:bg-white sm:p-5 sm:dark:border-white/[0.08] sm:dark:bg-zinc-900"
 >
@@ -230,7 +233,7 @@
 		</button>
 		{#if active}
 			<a
-				href={localeHref(locale, '/events')}
+				href={localeHref(locale, path)}
 				class="hidden h-10 items-center rounded-lg px-3 text-sm text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 sm:flex dark:text-zinc-300 dark:hover:bg-white/[0.06] dark:hover:text-zinc-50"
 			>
 				{t(locale, 'filter.reset')}
@@ -351,7 +354,7 @@
 		<div class="filter-sheet-only mt-5 flex gap-2 sm:hidden">
 			{#if active}
 				<a
-					href={localeHref(locale, '/events')}
+					href={localeHref(locale, path)}
 					data-sveltekit-noscroll
 					data-sveltekit-keepfocus
 					class="flex h-12 items-center justify-center rounded-xl px-4 text-sm font-medium text-zinc-700 active:bg-zinc-100 dark:text-zinc-200 dark:active:bg-white/[0.06]"

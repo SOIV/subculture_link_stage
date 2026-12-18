@@ -49,7 +49,7 @@ export function eventPeriod(event: EventSummary): TimeRange {
 	return { startsAt: start.startsAt, endsAt: null, ...fromSchedule };
 }
 
-function localeTag(locale: Locale) {
+export function localeTag(locale: Locale) {
 	return locale === 'ko' ? 'ko-KR' : locale === 'ja' ? 'ja-JP' : 'en-US';
 }
 

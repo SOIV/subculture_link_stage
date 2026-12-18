@@ -3,6 +3,7 @@
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import EventCard from '$lib/components/EventCard.svelte';
 	import EventFormatFilter from '$lib/components/EventFormatFilter.svelte';
+	import EventViewSwitch from '$lib/components/EventViewSwitch.svelte';
 	import FilterBar from '$lib/components/FilterBar.svelte';
 	import { t, tv } from '$lib/i18n';
 	import { now } from '$lib/clock.svelte';
@@ -65,11 +66,14 @@
 </script>
 
 <div class="space-y-5 sm:space-y-6">
-	<h1
-		class="font-display text-3xl font-semibold tracking-tight text-zinc-900 sm:text-4xl dark:text-zinc-50"
-	>
-		{t(locale, 'nav.events')}
-	</h1>
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<h1
+			class="font-display text-3xl font-semibold tracking-tight text-zinc-900 sm:text-4xl dark:text-zinc-50"
+		>
+			{t(locale, 'nav.events')}
+		</h1>
+		<EventViewSwitch {locale} current="list" />
+	</div>
 
 	<FilterBar
 		{locale}

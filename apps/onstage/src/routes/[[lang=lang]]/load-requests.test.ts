@@ -8,6 +8,7 @@ vi.mock('$env/static/public', () => ({ PUBLIC_API_BASE_URL: 'https://api.test/v1
 
 const { load: loadHome } = await import('./+page');
 const { load: loadEvents } = await import('./events/+page');
+const { load: loadCalendar } = await import('./calendar/[[month=month]]/+page');
 const { load: loadEvent } = await import('./events/[slug]/+page');
 const { load: loadVenueMap } = await import('./events/[slug]/map/+page');
 const { load: loadList } = await import('./series/+page');
@@ -33,13 +34,14 @@ function fakeApi(route: Route) {
 const ok = (data: unknown) => ({ status: 200, body: { success: true, data } });
 const list = (items: unknown[] = []) => ok({ count: items.length, items });
 
-// load에는 fetch·parent·params·url만 쓴다.
+// load에는 fetch·parent·params·url(과 달력의 untrack)만 쓴다.
 function event(fetchFn: typeof fetch, params: Record<string, string> = {}, path = '/') {
 	return {
 		fetch: fetchFn,
 		parent: async () => ({ locale: 'ko' }),
 		params,
-		url: new URL(path, 'https://onstage.test')
+		url: new URL(path, 'https://onstage.test'),
+		untrack: <T>(fn: () => T) => fn()
 	} as never;
 }
 
@@ -54,6 +56,41 @@ describe('메인·행사 일정 목록·행사 상세 load', () => {
 		const { calls, fetchFn } = fakeApi(() => list());
 		await loadEvents(event(fetchFn, {}, '/events?country=JP'));
 		expect(calls.sort()).toEqual(['/v1/events', '/v1/tags']);
+	});
+
+	it('행사 달력은 목록과 같은 조건으로 행사 목록·태그 2회 — 행사 목록 요청 주소가 목록 화면과 같다', async () => {
+		// 요청 주소 전체를 적어 두는 가짜 fetch(오프라인 저장본을 같이 쓰려면 주소가 같아야 한다).
+		function recorder() {
+			const urls: string[] = [];
+			const fetchFn = (async (input: URL) => {
+				urls.push(input.href);
+				return new Response(JSON.stringify(list().body), {
+					status: 200,
+					headers: { 'content-type': 'application/json' }
+				});
+			}) as unknown as typeof fetch;
+			return { urls, fetchFn };
+		}
+		const fromList = recorder();
+		await loadEvents(event(fromList.fetchFn, {}, '/events?country=JP'));
+		const fromCalendar = recorder();
+		const data = (await loadCalendar(
+			event(fromCalendar.fetchFn, { month: '2026-12' }, '/calendar/2026-12?country=JP')
+		)) as { filters: { country: string }; seo: { noindex: boolean } };
+
+		expect(fromCalendar.urls.sort()).toEqual(fromList.urls.sort());
+		expect(fromCalendar.urls.find((href) => href.includes('/v1/events'))).toContain('country=JP');
+		expect(data.filters.country).toBe('JP');
+		// 달마다 생기는 주소와 조건을 건 주소는 색인하지 않는다.
+		expect(data.seo.noindex).toBe(true);
+	});
+
+	it('조건 없는 이번 달 달력(/calendar)만 색인한다', async () => {
+		const { fetchFn } = fakeApi(() => list());
+		const data = (await loadCalendar(event(fetchFn, {}, '/calendar'))) as {
+			seo: { noindex: boolean };
+		};
+		expect(data.seo.noindex).toBe(false);
 	});
 
 	it('행사 상세는 행사·태그·시리즈 목록 3회', async () => {
