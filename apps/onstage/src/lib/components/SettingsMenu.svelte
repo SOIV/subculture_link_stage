@@ -4,7 +4,7 @@
 	// src/app.html의 인라인 스크립트와 같은 규칙이다 — "시스템"은 localStorage에 선택을 저장하지
 	// 않고 OS 설정을 그대로 따른다. 실제 적용은 <html data-theme>에 반영하고, Tailwind의 dark:
 	// variant는 그 속성을 본다(src/routes/layout.css의 @custom-variant).
-	import { browser } from '$app/environment';
+	import { browser, version } from '$app/environment';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Activity from '@lucide/svelte/icons/activity';
@@ -13,8 +13,10 @@
 	import Moon from '@lucide/svelte/icons/moon';
 	import Settings from '@lucide/svelte/icons/settings';
 	import Sun from '@lucide/svelte/icons/sun';
-	import { LOCALES, LOCALE_NAMES, localeHref, stripLocale, t, type Locale } from '$lib/i18n';
+	import { formatVersionDay } from '$lib/format';
+	import { LOCALES, LOCALE_NAMES, localeHref, stripLocale, t, tv, type Locale } from '$lib/i18n';
 	import { applyThemeColor } from '$lib/theme';
+	import { parseVersion } from '$lib/version';
 
 	let { locale }: { locale: Locale } = $props();
 
@@ -90,6 +92,10 @@
 		{ value: 'light', key: 'theme.light', icon: Sun },
 		{ value: 'dark', key: 'theme.dark', icon: Moon }
 	] as const;
+
+	// 앱 버전(YYMMDD.채널.순번 — $lib/version.ts). 날짜는 그 안의 YYMMDD로 보여 준다. 업데이트 내역 페이지는 아직
+	// 없어 링크는 두지 않는다(생기면 이 줄 옆에 링크를 단다).
+	const versionDay = parseVersion(version)?.day;
 
 	const sectionHeadingClass = 'px-2 pt-1 text-xs font-medium text-zinc-500 dark:text-zinc-400';
 </script>
@@ -178,6 +184,17 @@
 					{t(locale, 'menu.status')}
 				</a>
 			</div>
+
+			<!-- 메뉴 맨 아래: 지금 보고 있는 앱 버전과 그 날짜. -->
+			<p
+				class="mt-2 flex flex-wrap gap-x-1.5 border-t border-zinc-900/[0.08] px-2 pt-2 pb-1 text-xs text-zinc-500 tabular-nums dark:border-white/[0.08] dark:text-zinc-400"
+			>
+				<span>{tv(locale, 'menu.version', { version })}</span>
+				{#if versionDay}
+					<span aria-hidden="true">·</span>
+					<time datetime={versionDay}>{formatVersionDay(locale, versionDay)}</time>
+				{/if}
+			</p>
 		</div>
 	{/if}
 </div>

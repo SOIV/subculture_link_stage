@@ -208,6 +208,16 @@ export function formatSavedAt(locale: Locale, savedAt: number, now: Date = new D
 	}).format(at);
 }
 
+/** 앱 버전의 날짜(YYYY-MM-DD, $lib/version.ts의 parseVersion)를 그 언어의 날짜로. 시간대로 날짜가 밀리지 않게 UTC로 읽는다. */
+export function formatVersionDay(locale: Locale, day: string): string {
+	return new Intl.DateTimeFormat(localeTag(locale), {
+		year: 'numeric',
+		month: 'long',
+		day: 'numeric',
+		timeZone: 'UTC'
+	}).format(new Date(`${day}T00:00:00Z`));
+}
+
 export function statusLabel(locale: Locale, status: string): string {
 	return t(locale, `status.${status}`);
 }

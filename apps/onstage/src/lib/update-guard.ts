@@ -1,6 +1,8 @@
-// "새 버전" 안내의 새로고침 보호(src/app.html의 data-scls-update-guard 스크립트)와 앱 사이의 약속.
+// 새 버전 새로고침 보호(src/app.html의 data-scls-update-guard 스크립트)와 앱 사이의 약속. 지금은 지난 버전
+// 탭이 다음 화면 이동 때 새 버전으로 새로 고칠 때 쓴다($lib/pwa.svelte.ts의 updateOnNavigate — 2026-12-21부터
+// 안내 배너 없이 바로 반영).
 //
-// 오너 제보(2026-12-01): PC 크롬에서 새 버전 안내를 눌러 새로 고치면 가끔 흰 화면만 나오고, 한 번 더
+// 오너 제보(2026-12-01, 안내 배너 시절): PC 크롬에서 새 버전 안내를 눌러 새로 고치면 가끔 흰 화면만 나오고, 한 번 더
 // 새로 고치면 정상이다. 로컬에서는 재현되지 않아 원인을 확정하지 못했다(docs/devlog/2026-12.md).
 // 그래서 원인과 상관없이 같은 증상을 한 번에 풀고, 다음에 일어나면 원인을 알 수 있게 기록을 남긴다.
 // - 새로 고치기 직전에 sessionStorage에 {at: 시각, via: 경로}를 적는다(markUpdateReload).
@@ -10,8 +12,8 @@
 //   못했거나 화면이 비어 있어도 같다.
 // - 다시 새로 고치기 전에 원인(단계·오류)을 sessionStorage(scls-update-diag)에 적고, 다시 열린 화면이
 //   콘솔에 "[SCLS 새 버전]"으로 시작하는 경고로 보여준다. 주소는 경로만 남긴다(검색어·# 뒤는 지운다).
-// - 진단 스위치: 주소에 ?debug=update를 붙이면 이 탭(sessionStorage)에서 진단을 켠다. 새 버전 안내를 한 번
-//   억지로 띄우고(누르면 실제 새로고침 길을 탄다), worker 상태·새로고침 경로·시작 결과를 콘솔에 남긴다.
+// - 진단 스위치: 주소에 ?debug=update를 붙이면 이 탭(sessionStorage)에서 진단을 켠다. 그렇게 처음 연 화면은
+//   새 버전이 온 것처럼 다음 화면 이동을 실제 새로고침 길로 보내고, worker 버전·새로고침 경로·시작 결과를 콘솔에 남긴다.
 //   ?debug=off로 끄거나 탭을 닫으면 꺼진다. 보통 사용자에게는 아무 일도 없다.
 
 export const UPDATE_RELOAD_KEY = 'scls-update-reload';
@@ -28,13 +30,14 @@ export const UPDATE_RELOAD_WINDOW_MS = 30_000;
 export const APP_START_TIMEOUT_MS = 8_000;
 /** 새 worker가 넘겨받은 뒤 활성화를 마칠 때까지 기다리는 최대 시간. */
 export const ACTIVATE_WAIT_MS = 3_000;
-/** "새로 고침"을 눌렀는데 이 시간 안에 새 worker가 넘겨받지 않으면 그냥 새로 고친다. */
-export const SKIP_WAITING_FALLBACK_MS = 5_000;
 
-/** 어떤 길로 새로 고쳤는지(진단 기록용). */
-export type UpdateReloadVia = 'controllerchange' | 'no-waiting' | 'skip-waiting-timeout';
+/**
+ * 어떤 길로 새로 고쳤는지(진단 기록용). navigation: 지난 버전 탭의 화면 이동을 전체 새로 고침으로 바꿈.
+ * (안내 배너 시절의 controllerchange·no-waiting·skip-waiting-timeout은 2026-12-21에 없앴다.)
+ */
+export type UpdateReloadVia = 'navigation';
 
-/** "새 버전" 새로고침 직전에 부른다. 저장할 수 없으면(사생활 보호 모드 등) 보호 없이 새로 고친다. */
+/** 새 버전 새로고침 직전에 부른다. 저장할 수 없으면(사생활 보호 모드 등) 보호 없이 새로 고친다. */
 export function markUpdateReload(
 	storage: Pick<Storage, 'setItem'>,
 	via: UpdateReloadVia,

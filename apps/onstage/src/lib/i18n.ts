@@ -341,8 +341,6 @@ const ko = {
 	'saved.notice': '저장해 둔 내용을 보여 주고 있어요. 최신 정보가 아닐 수 있어요.',
 	'saved.checkedAt': '마지막 확인 {time}',
 	'saved.retry': '다시 불러오기',
-	'update.available': '새 버전이 있어요. 새로 고치면 바로 적용돼요.',
-	'update.apply': '새로 고침',
 	'filter.invalidDate': '알아볼 수 없는 날짜가 있어서 그 기간 조건은 빼고 찾았어요.',
 	'list.invalidQuery': '이 검색 조건으로는 찾을 수 없었어요. 조건을 바꾸거나 초기화해 주세요.',
 	'state.on': '켜짐',
@@ -351,6 +349,7 @@ const ko = {
 		'오프라인 상태예요. 전에 본 내용을 보여 주고 있어서 최신 정보가 아닐 수 있어요.',
 
 	'menu.status': '서비스 상태',
+	'menu.version': '버전 {version}',
 	'footer.status': '서비스 상태',
 	'status.title': '서비스 상태',
 	'status.lead':
@@ -761,8 +760,6 @@ const ja: Record<keyof typeof ko, string> = {
 	'saved.notice': '保存済みの内容を表示しています。最新の情報ではない場合があります。',
 	'saved.checkedAt': '最終確認 {time}',
 	'saved.retry': '再読み込み',
-	'update.available': '新しいバージョンがあります。再読み込みするとすぐに反映されます。',
-	'update.apply': '再読み込み',
 	'filter.invalidDate': '認識できない日付があったため、その期間の条件を除いて検索しました。',
 	'list.invalidQuery': 'この条件では検索できませんでした。条件を変えるかリセットしてください。',
 	'state.on': 'オン',
@@ -770,6 +767,7 @@ const ja: Record<keyof typeof ko, string> = {
 	'offline.notice': 'オフラインです。以前に表示した内容のため、最新の情報ではない場合があります。',
 
 	'menu.status': 'サービス状況',
+	'menu.version': 'バージョン {version}',
 	'footer.status': 'サービス状況',
 	'status.title': 'サービス状況',
 	'status.lead':
@@ -1182,8 +1180,6 @@ const en: Record<keyof typeof ko, string> = {
 	'saved.notice': 'Showing saved content, so it may be out of date.',
 	'saved.checkedAt': 'last checked {time}',
 	'saved.retry': 'Reload',
-	'update.available': 'A new version is available. Reload to update.',
-	'update.apply': 'Reload',
 	'filter.invalidDate': "One of the dates couldn't be read, so that date filter was left out.",
 	'list.invalidQuery': "These filters couldn't be used. Change or reset them and try again.",
 	'state.on': 'on',
@@ -1191,6 +1187,7 @@ const en: Record<keyof typeof ko, string> = {
 	'offline.notice': "You're offline. This is what you viewed earlier, so it may be out of date.",
 
 	'menu.status': 'Service status',
+	'menu.version': 'Version {version}',
 	'footer.status': 'Service status',
 	'status.title': 'Service status',
 	'status.lead':

@@ -92,7 +92,7 @@ function runGuard(
 	return { store, reload, warn, info, attrs, flush, emit, timers: () => timers, listeners };
 }
 
-const freshMark = (via = 'controllerchange') => JSON.stringify({ at: NOW - 2_000, via });
+const freshMark = (via = 'navigation') => JSON.stringify({ at: NOW - 2_000, via });
 
 describe('app.html 새 버전 새로고침 보호', () => {
 	it('스크립트가 있고 상수가 update-guard.ts와 같다', () => {
@@ -123,7 +123,7 @@ describe('app.html 새 버전 새로고침 보호', () => {
 		flush();
 		expect(reload).toHaveBeenCalledTimes(1);
 		const diag = JSON.parse(store.get(UPDATE_DIAG_KEY) ?? '{}');
-		expect(diag).toMatchObject({ stage: 'not-started', via: 'controllerchange', controlled: true });
+		expect(diag).toMatchObject({ stage: 'not-started', via: 'navigation', controlled: true });
 		expect(warn).toHaveBeenCalledTimes(1);
 
 		// 다시 열린 화면: 지난 원인을 콘솔에 보여주고 지운다. 새로고침 표시가 없으니 보호는 돌지 않는다.
@@ -152,7 +152,7 @@ describe('app.html 새 버전 새로고침 보호', () => {
 	});
 
 	it('동적 import 실패도 곧 다시 새로 고친다', () => {
-		const { store, reload, emit, timers } = runGuard({ stored: freshMark('no-waiting') });
+		const { store, reload, emit, timers } = runGuard({ stored: freshMark('navigation') });
 		emit('unhandledrejection', {
 			reason: new TypeError(
 				`Failed to fetch dynamically imported module: ${ORIGIN}/_app/immutable/nodes/2.x.js`
@@ -162,7 +162,7 @@ describe('app.html 새 버전 새로고침 보호', () => {
 		quick?.fn();
 		expect(reload).toHaveBeenCalledTimes(1);
 		const diag = JSON.parse(store.get(UPDATE_DIAG_KEY) ?? '{}');
-		expect(diag).toMatchObject({ stage: 'load-failed', via: 'no-waiting' });
+		expect(diag).toMatchObject({ stage: 'load-failed', via: 'navigation' });
 		expect(diag.errors[0]).toContain('/_app/immutable/nodes/2.x.js');
 		expect(diag.errors[0]).not.toContain(ORIGIN);
 	});
@@ -196,8 +196,8 @@ describe('app.html 새 버전 새로고침 보호', () => {
 	});
 
 	it('새 버전 새로고침으로 열린 화면이면 <html>에 그 경로를 단다(앱이 진단 안내를 다시 띄우지 않게)', () => {
-		const { attrs } = runGuard({ stored: freshMark('no-waiting'), started: true });
-		expect(attrs.get(UPDATE_RELOADED_ATTR)).toBe('no-waiting');
+		const { attrs } = runGuard({ stored: freshMark('navigation'), started: true });
+		expect(attrs.get(UPDATE_RELOADED_ATTR)).toBe('navigation');
 	});
 
 	it('?debug=update면 이 탭에 진단을 켜고, 정상 시작도 콘솔에 남긴다(새로 고치지는 않음)', () => {
@@ -236,10 +236,10 @@ describe('app.html 새 버전 새로고침 보호', () => {
 describe('update-guard 도우미', () => {
 	it('markUpdateReload는 지금 시각과 경로를 적고, 저장이 실패해도 던지지 않는다', () => {
 		const setItem = vi.fn();
-		markUpdateReload({ setItem }, 'controllerchange', 123);
+		markUpdateReload({ setItem }, 'navigation', 123);
 		expect(setItem).toHaveBeenCalledWith(
 			UPDATE_RELOAD_KEY,
-			JSON.stringify({ at: 123, via: 'controllerchange' })
+			JSON.stringify({ at: 123, via: 'navigation' })
 		);
 		expect(() =>
 			markUpdateReload(
@@ -248,7 +248,7 @@ describe('update-guard 도우미', () => {
 						throw new Error('QuotaExceededError');
 					}
 				},
-				'no-waiting'
+				'navigation'
 			)
 		).not.toThrow();
 	});

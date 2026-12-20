@@ -2,9 +2,11 @@
 import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, renameSync, writeFileSync } from 'node:fs';
 import type { Adapter } from '@sveltejs/kit';
 import { defineConfig, loadEnv } from 'vite';
+import { formatVersion, sameDaySequence, versionChannel, versionDay } from './src/lib/version.ts';
 
 /**
  * adapter-cloudflare가 만든 Worker(.svelte-kit/cloudflare/_worker.js, wrangler.jsonc의 main)를 감싸서
@@ -42,6 +44,48 @@ function withAppErrorCacheFix(base: Adapter): Adapter {
 	};
 }
 
+/**
+ * 앱 버전(YYMMDD.채널.순번 — 규칙은 src/lib/version.ts). kit.version.name에 넣어 화면·x-scls-version·service
+ * worker가 모두 이 값 하나를 쓴다. SCLS_VERSION 환경 변수가 있으면 그 값을 그대로 쓴다(새 버전 재현 도구 등).
+ * git을 못 쓰면 빌드 시각의 날짜와 순번 1로 만든다.
+ */
+function appVersion(env: Record<string, string | undefined>): string {
+	if (env.SCLS_VERSION) return env.SCLS_VERSION;
+	const channel = versionChannel(env);
+	const git = (...args: string[]) =>
+		execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+	// 빌드한 커밋부터 첫 부모만 따라간 커밋 시각(최근 것부터). 하루 커밋이 200개를 넘을 일은 없다.
+	const commitTimes = () =>
+		git('log', '--first-parent', '--format=%cI', '-n', '200', 'HEAD')
+			.split('\n')
+			.filter(Boolean)
+			.map((line) => new Date(line));
+	try {
+		let times = commitTimes();
+		// 얕게 받은 저장소(clone depth)라 그날 커밋이 잘렸을 수 있으면 조금 더 받아 온다. 못 받으면 있는 만큼 센다.
+		const cut = () => times.length > 0 && sameDaySequence(times) === times.length;
+		if (cut() && git('rev-parse', '--is-shallow-repository') === 'true') {
+			try {
+				git('fetch', '--quiet', '--deepen=200');
+				times = commitTimes();
+			} catch {
+				console.warn('[SCLS 버전] 얕은 저장소를 더 받지 못해 그날 순번이 실제보다 작을 수 있어요.');
+			}
+		}
+		const sequence = sameDaySequence(times);
+		const version = formatVersion(versionDay(times[0] ?? new Date()), channel, sequence);
+		console.info(
+			`[SCLS 버전] ${version} (커밋 ${git('rev-parse', '--short', 'HEAD')}, ` +
+				`브랜치 ${env.WORKERS_CI_BRANCH ?? '로컬'}, 그날 ${sequence}번째 커밋)`
+		);
+		return version;
+	} catch {
+		const version = formatVersion(versionDay(new Date()), channel, 1);
+		console.warn(`[SCLS 버전] git 정보를 읽지 못해 ${version}으로 빌드해요.`);
+		return version;
+	}
+}
+
 export default defineConfig(({ command, mode }) => {
 	// 콘텐츠 보안 정책의 connect-src에 공개 API 주소를 넣는다(.env 또는 빌드 환경 변수).
 	const env = { ...loadEnv(mode, process.cwd(), 'PUBLIC_'), ...process.env };
@@ -52,6 +96,8 @@ export default defineConfig(({ command, mode }) => {
 	// 있게 이 컴퓨터(localhost·127.0.0.1)의 아무 포트를 connect-src에 더한다. 운영 빌드에는 들어가지 않는다.
 	const devConnect: ('http://localhost:*' | 'http://127.0.0.1:*')[] =
 		command === 'serve' ? ['http://localhost:*', 'http://127.0.0.1:*'] : [];
+	// 한 빌드에서 설정을 여러 번 읽어도(SvelteKit·service worker 빌드) git은 한 번만 읽고 같은 값을 쓴다.
+	const version = (process.env.SCLS_VERSION = appVersion(process.env));
 
 	return {
 		plugins: [
@@ -78,6 +124,8 @@ export default defineConfig(({ command, mode }) => {
 				// 앱 파일 주소를 절대 경로(/_app/…)로 쓴다. 오프라인용 앱 껍데기(src/routes/app-shell)는 다른
 				// 주소(/events/… 등)의 응답으로 쓰이는데, 상대 경로(./_app/…)면 그 주소 기준으로 풀려 못 찾는다.
 				paths: { relative: false },
+				// 앱 버전 하나를 화면(설정 메뉴)·HTML 응답의 x-scls-version·service worker 캐시 이름이 같이 쓴다.
+				version: { name: version },
 				// 콘텐츠 보안 정책. 스크립트는 이 사이트 것과 SvelteKit이 nonce를 붙인 인라인(테마 결정 스크립트
 				// 포함, src/app.html)만 실행된다. 스타일은 Svelte의 style 속성(시리즈 색)·Tailwind 때문에 인라인을
 				// 허용하고, 글꼴은 Google Fonts만 받는다. 다른 사이트가 이 페이지를 iframe에 넣지 못하게 한다.

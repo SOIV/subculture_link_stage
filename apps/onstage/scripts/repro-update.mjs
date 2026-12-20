@@ -1,9 +1,11 @@
-// "새 버전 안내 → 새로 고침" 재현 도구. 진짜 배포처럼 버전 A를 띄웠다가 다시 빌드한 버전 B로 바꾼다
-// (빌드마다 앱 버전과 앱 파일 이름(해시)이 바뀐다 — 알림만 띄우는 가짜가 아니다). 사용법은 README "새 버전 재현".
+// 새 버전 반영 재현 도구. 진짜 배포처럼 버전 A를 띄웠다가 다시 빌드한 버전 B로 바꾼다(빌드마다 앱 버전과
+// 앱 파일 이름(해시)이 바뀐다 — 가짜 알림이 아니다). 사용법은 README "새 버전 재현·진단".
+// 앱 버전은 보통 git 커밋으로 정해져(src/lib/version.ts) 같은 커밋을 두 번 빌드하면 같으므로, 여기서는
+// SCLS_VERSION으로 A·B에 다른 값(YYMMDD.LOCAL.<시각>)을 준다.
 //
-//   pnpm repro:update                 이 PC에서 http://localhost:4173 (기본)
+//   pnpm repro:update                 이 PC에서 http://127.0.0.1:4173 (기본)
 //   pnpm repro:update -- --https --cert <cert.pem> --key <key.pem>
-//                                     https://localhost:4173 (믿을 수 있는 인증서가 있어야 service worker가 등록된다)
+//                                     https://127.0.0.1:4173 (믿을 수 있는 인증서가 있어야 service worker가 등록된다)
 //   pnpm repro:update -- --remote     Cloudflare 미리보기 주소(운영 트래픽과 별개, wrangler 로그인 필요)
 //
 // 이 PC 모드는 빌드를 .repro-update/<A|B>에 복사해 거기서 띄운다. 그래서 A를 띄운 채 B를 빌드할 수 있고
@@ -56,10 +58,19 @@ function run(command, commandArgs, options = {}) {
 	return result.stdout ?? '';
 }
 
+/** 빌드마다 다른 앱 버전. 같은 날 여러 번 돌려도 겹치지 않게 순번 자리에 시각(시분초)을 쓴다. */
+function reproVersion() {
+	const now = new Date();
+	const pad = (value) => String(value).padStart(2, '0');
+	const day = `${String(now.getFullYear()).slice(2)}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+	return `${day}.LOCAL.${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+}
+
 function build(label) {
-	console.log(`\n── 버전 ${label} 빌드 중… (1분쯤 걸려요)`);
+	const version = reproVersion();
+	console.log(`\n── 버전 ${label}(${version}) 빌드 중… (1분쯤 걸려요)`);
 	rmSync(join(root, '.svelte-kit', 'cloudflare'), { recursive: true, force: true });
-	run('pnpm', ['exec', 'vite', 'build', '--logLevel', 'warn']);
+	run('pnpm', ['exec', 'vite', 'build', '--logLevel', 'warn'], { env: { SCLS_VERSION: version } });
 }
 
 /** 빌드 결과(_worker.js가 ../output·../cloudflare-tmp를 읽는다)를 통째로 복사한다. */
@@ -89,6 +100,8 @@ function serve(dir) {
 		`.repro-update/${dir}/cloudflare`,
 		'--port',
 		String(port),
+		'--ip',
+		'127.0.0.1',
 		'--persist-to',
 		'.repro-update/state',
 		'--show-interactive-dev-session=false'
@@ -166,7 +179,7 @@ async function main() {
 		build('A');
 		const a = snapshot('A');
 		await serve(a);
-		const url = `${https ? 'https' : 'http'}://localhost:${port}/`;
+		const url = `${https ? 'https' : 'http'}://127.0.0.1:${port}/`;
 		console.log(steps(url));
 		if (https && !cert) {
 			console.log(
@@ -184,9 +197,9 @@ async function main() {
 	console.log(`
 버전 B로 바뀌었어요.
 
-3. 열어 둔 탭에서 F5(새로 고침)를 한 번 누르거나 다른 화면으로 이동하면, 잠시 뒤 화면 위에
-   "새 버전이 있어요 · 새로 고침" 안내가 떠요(브라우저가 새 worker를 받아 설치를 마치면).
-4. 안내의 "새로 고침"을 누르세요. 흰 화면이 나오면 Console 기록과 Network(빨간 줄)를 캡처해 주세요.
+3. 열어 둔 탭에서 다른 화면으로 이동해 보세요. 브라우저가 새 worker를 받아 설치를 마치면(몇 초) 안내 없이
+   바로 넘겨받고, 그다음 화면 이동이 한 번 전체 새로 고침이 되며 B로 바뀌어요(설정 메뉴 맨 아래 버전).
+   새 창이나 F5도 바로 B예요. 흰 화면이 나오면 Console 기록과 Network(빨간 줄)를 캡처해 주세요.
    보호 장치가 다시 새로 고치면 Console에 "[SCLS 새 버전]"으로 시작하는 경고가 남아요.
 `);
 	await ask('끝나면 엔터 — 서버를 멈춥니다. ');

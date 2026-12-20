@@ -16,14 +16,25 @@
 //   주소의 화면을 API 저장본으로 그린다. 예전에는 화면 이동마다 같은 페이지 HTML을 다시 받아 저장해서
 //   서버가 API를 한 번 더 불렀다(2026-11-23 리뷰 R10).
 //   저장본을 보여줄 때는 앱에 알려서 "저장본·마지막 확인 시각"을 띄운다(src/lib/pwa.svelte.ts).
-// - 새 버전은 설치 후 바로 넘겨받지 않고 기다린다. 열린 탭은 지난 버전의 앱 파일로 돌고 있어서, 이때
-//   지난 캐시를 지우면 그 탭이 아직 받지 않은 화면 파일을 찾지 못한다. 앱이 "새 버전" 안내를 띄우고
-//   사용자가 누르면(또는 모든 탭이 닫히면) 넘겨받은 뒤 지난 버전 캐시를 지우고, 열린 탭은 한 번 새로 고친다.
+// - 새 버전은 설치를 마치면 바로 넘겨받는다(skipWaiting — 새 창·새로 고침에서 곧바로 새 버전이 뜬다. 안내
+//   배너는 없다, 2026-12-21 오너 결정). 이미 열린 탭은 지난 버전의 앱 파일로 돌고 있고 서버에는 새 버전
+//   파일만 있으므로, 바로 앞 버전 하나의 앱 파일 캐시는 남겨 그 탭이 아직 받지 않은 화면 파일을 거기서
+//   꺼내 준다($lib/sw/versions.ts). 열린 탭은 다음 화면 이동 때 한 번 전체를 새로 고친다($lib/pwa.svelte.ts).
+// - API 저장본은 버전과 상관없이 하나로 둔다. 새 버전으로 넘어가도 오프라인 보기(앱 껍데기 + API 저장본)가
+//   그대로 된다. 페이지(HTML) 저장본은 그 버전의 앱 파일을 가리키므로 버전별로 두고 넘어갈 때 지운다.
 // - 캐시 이름은 scls-onstage-로 시작한다. 정리할 때 이 앱이 만든 캐시만 지운다(같은 주소의 다른 앱 보호).
 // - 캐시 저장이 실패해도(저장 공간 부족 등) 네트워크 응답은 그대로 돌려준다(src/lib/sw/cache.ts).
 import { PUBLIC_API_BASE_URL } from '$env/static/public';
 import { build, files, version } from '$service-worker';
 import { isStatusPath } from '$lib/status/constants';
+import {
+	ASSET_CACHE_PREFIX,
+	CACHE_PREFIX,
+	cachesToDelete,
+	legacyApiCache,
+	nextVersionHistory,
+	previousAssetCache
+} from '$lib/sw/versions';
 import {
 	cacheFirst,
 	markHtmlAsSaved,
@@ -36,15 +47,16 @@ import {
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
-const CACHE_PREFIX = 'scls-onstage-';
-const ASSET_CACHE = `${CACHE_PREFIX}assets-${version}`;
+// version은 빌드 때 한 번 만든 앱 버전(YYMMDD.채널.순번 — $lib/version.ts, vite.config.ts).
+const ASSET_CACHE = `${ASSET_CACHE_PREFIX}${version}`;
 const PAGE_CACHE = `${CACHE_PREFIX}pages-${version}`;
-const API_CACHE = `${CACHE_PREFIX}api-${version}`;
-// 글꼴은 앱 버전과 상관없어 배포해도 그대로 둔다. 개수만 제한한다.
+// API 저장본과 글꼴은 앱 버전과 상관없어 배포해도 그대로 둔다. 개수만 제한한다.
+const API_CACHE = `${CACHE_PREFIX}api`;
 const FONT_CACHE = `${CACHE_PREFIX}fonts`;
 const CURRENT = [ASSET_CACHE, PAGE_CACHE, API_CACHE, FONT_CACHE];
-// 접두사를 붙이기 전(2026-11 첫 PWA 배포)에 쓰던 캐시 이름. 이 앱이 만든 것만 정확히 골라 지운다.
-const LEGACY_CACHE = /^(?:(?:assets|pages|api)-\d+|fonts)$/;
+// 활성화된 버전 기록(오래된 것부터 — $lib/sw/versions.ts). 앞 버전 앱 파일 캐시를 고를 때 쓴다.
+const META_CACHE = `${CACHE_PREFIX}meta`;
+const VERSION_HISTORY_KEY = '/__scls-sw/versions';
 
 // 오래 쌓이지 않게 개수를 제한한다(오래된 것부터 지운다).
 const MAX_PAGES = 60;
@@ -67,7 +79,7 @@ const API_BASE = new URL(PUBLIC_API_BASE_URL);
 const API_PATH = API_BASE.pathname.replace(/\/$/, '');
 
 sw.addEventListener('install', (event) => {
-	// skipWaiting()을 부르지 않는다 — 위 설명처럼 열린 탭이 없거나 사용자가 새로 고침을 고를 때 넘겨받는다.
+	// 앱 파일을 모두 받으면 바로 넘겨받는다(skipWaiting). 받다가 실패하면 설치가 실패해 지난 버전이 그대로 맡는다.
 	// 앱 껍데기는 받지 못해도 설치는 마친다(다음 페이지 이동 때 다시 받는다).
 	// 앱 파일은 브라우저 HTTP 캐시를 그대로 믿지 않고 서버에 한 번 확인한다(no-cache — 바뀌지 않았으면 304라
 	// 가볍다). 예전 배포가 없는 파일 404에도 1년 immutable 캐시를 붙여(src/cloudflare/app-error-cache.js) 그
@@ -81,32 +93,101 @@ sw.addEventListener('install', (event) => {
 					storeShell()
 				])
 			)
+			.then(() => sw.skipWaiting())
 	);
 });
 
 sw.addEventListener('activate', (event) => {
 	event.waitUntil(
 		(async () => {
-			for (const key of await caches.keys()) {
-				const ours = key.startsWith(CACHE_PREFIX) || LEGACY_CACHE.test(key);
-				if (ours && !CURRENT.includes(key)) await caches.delete(key);
+			const keys = await caches.keys();
+			const history = nextVersionHistory(await readVersionHistory(), version);
+			const previous = previousAssetCache(keys, history, version);
+			await moveLegacyApiCache(keys);
+			for (const key of cachesToDelete(keys, [
+				...CURRENT,
+				META_CACHE,
+				...(previous ? [previous] : [])
+			])) {
+				await caches.delete(key);
 			}
-			// 처음 설치될 때 지금 열린 페이지도 바로 맡는다(앱이 이때 그 페이지를 저장해 달라고 알린다).
+			await writeVersionHistory(history);
+			// 지금 열린 페이지도 바로 맡는다. 처음 설치면 앱이 이때 그 페이지를 저장해 달라고 알리고, 새 버전이면
+			// 지난 버전 탭이 이 worker의 버전을 물어 다음 화면 이동 때 새로 고친다($lib/pwa.svelte.ts).
 			await sw.clients.claim();
 		})()
 	);
 });
 
+async function readVersionHistory(): Promise<unknown[]> {
+	try {
+		const response = await matchCache(
+			await openCache(caches, META_CACHE),
+			new Request(VERSION_HISTORY_KEY)
+		);
+		const value: unknown = response ? await response.json() : [];
+		return Array.isArray(value) ? value : [];
+	} catch {
+		return [];
+	}
+}
+
+async function writeVersionHistory(history: string[]) {
+	try {
+		const cache = await openCache(caches, META_CACHE);
+		await cache?.put(
+			new Request(VERSION_HISTORY_KEY),
+			new Response(JSON.stringify(history), { headers: { 'Content-Type': 'application/json' } })
+		);
+	} catch {
+		// 기록이 없으면 다음에는 가장 나중에 만든 앱 파일 캐시를 앞 버전으로 본다.
+	}
+}
+
+/** 버전별로 두던 API 저장본(이 규칙 전)을 버전과 상관없는 저장본으로 옮긴다(한 번만, 비어 있을 때). */
+async function moveLegacyApiCache(keys: readonly string[]) {
+	const legacy = legacyApiCache(keys);
+	if (!legacy) return;
+	try {
+		const target = await caches.open(API_CACHE);
+		if ((await target.keys()).length > 0) return;
+		const source = await caches.open(legacy);
+		for (const request of await source.keys()) {
+			const response = await source.match(request);
+			if (response) await target.put(request, response);
+		}
+	} catch {
+		// 옮기지 못하면 다시 저장될 때까지 저장본 없이 지낸다.
+	}
+}
+
+/**
+ * 지난 버전의 앱 파일(이 버전 목록에 없는 /_app/immutable/…). 새 버전으로 넘어가기 전에 열린 탭이 아직 받지
+ * 않은 화면 파일을 찾는다. 남겨 둔 앞 버전 캐시에 있으면 꺼내 주고, 없으면 서버에 묻는다.
+ */
+async function previousVersionAsset(request: Request): Promise<Response> {
+	try {
+		for (const key of (await caches.keys()).reverse()) {
+			if (!key.startsWith(ASSET_CACHE_PREFIX) || key === ASSET_CACHE) continue;
+			const hit = await matchCache(await openCache(caches, key), request);
+			if (hit) return hit;
+		}
+	} catch {
+		// 캐시를 못 읽으면 서버에 묻는다.
+	}
+	return fetch(request);
+}
+
 // 앱(src/lib/pwa.svelte.ts)이 보내는 요청:
-// - skip-waiting: 사용자가 "새 버전" 안내에서 새로 고침을 눌렀다. 기다리던 새 버전이 넘겨받는다.
+// - get-version: 이 worker의 앱 버전. 지난 버전 탭이 자기 버전과 다르면 다음 화면 이동 때 새로 고친다.
 // - store-api: 서버에서 그린 페이지의 HTML에 실려 온 API 응답들. 처음 방문한 페이지처럼 HTML 요청이
 //   이 worker를 거치지 않았어도, 이것만으로 그 페이지를 오프라인에서 다시 그릴 수 있다.
 sw.addEventListener('message', (event) => {
 	const data: unknown = event.data;
 	if (typeof data !== 'object' || data === null) return;
 	const type = (data as { type?: unknown }).type;
-	if (type === 'skip-waiting') {
-		event.waitUntil(sw.skipWaiting());
+	if (type === 'get-version') {
+		event.source?.postMessage({ type: 'sw-version', version });
 		return;
 	}
 	if (type !== 'store-api') return;
@@ -138,7 +219,7 @@ function isApiUrl(url: URL): boolean {
 function isOwnVersion(response: Response): boolean {
 	const responseVersion = response.headers.get(VERSION_HEADER);
 	if (!responseVersion || responseVersion === version) return true;
-	// 서버에는 이미 새 버전이 올라가 있다 — 새 worker를 받아 오게 한다(앱이 "새 버전" 안내를 띄운다).
+	// 서버에는 이미 새 버전이 올라가 있다 — 새 worker를 받아 오게 한다(받으면 바로 넘겨받는다).
 	sw.registration.update().catch(() => {});
 	return false;
 }
@@ -191,6 +272,10 @@ sw.addEventListener('fetch', (event) => {
 					cacheFirst({ request, cache, fetch, waitUntil, maxEntries: Number.MAX_SAFE_INTEGER })
 				)
 			);
+			return;
+		}
+		if (url.pathname.startsWith('/_app/immutable/')) {
+			event.respondWith(previousVersionAsset(request));
 			return;
 		}
 		if (request.mode === 'navigate' || request.headers.get('accept')?.includes('text/html')) {
