@@ -78,7 +78,17 @@ scripts/status-*.mjs          상태 페이지 가짜 데이터(status:seed)·�
 - 휴대폰 폭(약 360~430px)에서 가로 스크롤이 없고, 누르는 곳은 40px 이상, 입력칸 글자는 16px 이상(아이폰 확대 방지)으로 둔다. 넓은 화면 크기는 `sm:` 이상에서 따로 준다.
 - 홈 화면에 설치할 수 있다(언어별 매니페스트, 아이콘은 임시). 한 번 본 페이지는 통신이 끊겨도 다시 열린다 — 동작은 `src/service-worker.ts` 위 주석 참고. 저장본을 보여줄 때는(오프라인, API만 실패, 4초 넘게 느림) 헤더 아래에 "저장본·마지막 확인 시각"을 띄운다. 14일 넘은 저장본은 쓰지 않는다.
 - 새로 배포하면 새 service worker는 설치를 마치는 대로 **바로 넘겨받는다**(안내 배너 없음, 2026-12-21). 새 창·F5는 곧바로 새 버전이다. 이미 열려 있던 탭은 보던 화면을 그대로 두고, 다음 화면 이동 때 그 주소를 한 번 전체 새로 고쳐 새 버전이 된다(뒤로 가기는 제외). 그동안 그 탭이 아직 받지 않은 화면 파일은 worker가 남겨 둔 **바로 앞 버전 하나**의 앱 파일 캐시에서 꺼내 준다(`src/lib/sw/versions.ts`). API 저장본은 버전과 상관없이 하나라 새 버전으로 넘어가도 오프라인 보기가 이어진다. 페이지 HTML 저장본은 버전별이라 넘어갈 때 지운다(오프라인이면 앱 껍데기 + API 저장본으로 그린다). 서버는 HTML에 앱 버전(`x-scls-version`)을 붙이고, worker는 다른 버전의 HTML을 저장하지 않는다.
-- 앱 버전은 `YYMMDD.채널.순번`(예 `261221.LIVE.1`)이다. 빌드할 때 `vite.config.ts`가 git으로 한 번 만들어 `kit.version.name`에 넣고, 설정 메뉴 맨 아래·`x-scls-version`·service worker 캐시 이름이 모두 이 값을 쓴다. 날짜는 빌드한 커밋의 날짜(한국 시간), 채널은 Cloudflare 빌드의 `WORKERS_CI_BRANCH`가 `main`이면 `LIVE`·다른 브랜치면 `DEV`·이 PC 빌드는 `LOCAL`, 순번은 그날 그 브랜치의 몇 번째 커밋인지(첫 부모만 셈)다. 규칙은 `src/lib/version.ts`. `SCLS_VERSION` 환경 변수로 값을 직접 줄 수 있다(새 버전 재현 도구가 씀).
+- 앱 버전은 `YYMMDD.채널.순번`(예 `261221.BETA.1`)이다. 빌드할 때 `vite.config.ts`가 git으로 한 번 만들어 `kit.version.name`에 넣고, 설정 메뉴 맨 아래·`x-scls-version`·service worker 캐시 이름이 모두 이 값을 쓴다. 날짜는 빌드한 커밋의 날짜(한국 시간), 순번은 그날 그 브랜치의 몇 번째 커밋인지(첫 부모만 셈 — 브랜치마다 따로)다. 규칙은 `src/lib/version.ts`. `SCLS_VERSION` 환경 변수로 값을 직접 줄 수 있다(새 버전 재현 도구가 씀). 채널은 Cloudflare 빌드의 `WORKERS_CI_BRANCH`로 정한다.
+
+  | 빌드                     | 채널                                                       |
+  | ------------------------ | ---------------------------------------------------------- |
+  | `main` 브랜치 배포       | `MAIN_CHANNEL` — 오픈베타 동안 `BETA`, 정식 출시 뒤 `LIVE` |
+  | `beta` 브랜치 배포       | `BETA`(BETA 전용 배포를 따로 둘 때 — 아직 브랜치 없음)     |
+  | 그 밖의 브랜치(미리보기) | `DEV`                                                      |
+  | 이 PC 빌드               | `LOCAL`                                                    |
+  - **정식 출시 때(main을 LIVE로):** `src/lib/version.ts`의 `export const MAIN_CHANNEL: 'LIVE' | 'BETA' = 'BETA';`를 `= 'LIVE';`로 한 줄 바꿔 main에 올린다. 그다음 main 배포부터 `…LIVE.n`이다. `src/lib/version.test.ts`의 `expect(MAIN_CHANNEL).toBe('BETA')`와 그 테스트 이름도 같이 `LIVE`로 고친다(일부러 걸리게 둔 확인).
+  - **beta 브랜치를 쓸 때:** 코드는 이미 `beta` 브랜치 배포를 `BETA`로 표시한다(이름은 `BETA_BRANCH`). Workers Builds는 운영 브랜치(main)만 운영 주소에 배포하고, 다른 브랜치는 미리보기 명령(`wrangler preview`/`versions upload`)으로 미리보기 주소에만 올린다. 그래서 ① 미리보기 주소를 베타 주소로 쓰려면 `beta` 브랜치를 만들어 푸시하고 Cloudflare 대시보드의 미리보기(non-production) 브랜치 빌드가 켜져 있는지만 본다. ② 고정된 베타 주소(별도 Worker)가 필요하면 Cloudflare에서 Worker를 하나 더 만들어 같은 저장소를 연결하고 운영 브랜치를 `beta`로 정한다 — 이때 Worker 이름이 `wrangler.jsonc`의 `name`과 달라 빌드·배포 명령에서 이름을 맞추는 설정(예: wrangler 환경 추가)이 따로 필요하고, 상태 페이지 D1·Access 값도 그 Worker에 맞는지 확인한다.
+
 - 오프라인 저장은 데이터(API 응답) 중심이다. 화면 안 이동은 브라우저가 부른 API 응답을 worker가 저장하고, 서버에서 그린 페이지는 HTML에 실려 온 API 응답을 앱이 worker에 넘긴다(추가 요청 없음). 저장된 HTML이 없는 주소를 오프라인에서 열면 worker가 앱 껍데기(`/app-shell`)를 주고 앱이 API 저장본으로 그린다. 그래서 앱 파일 주소는 절대 경로(`paths.relative = false`)다.
 - 첫 방문한 페이지는 worker가 처음 페이지를 맡을 때 그 데이터를 저장하고, 그 언어의 시작 화면 데이터도 미리 받아 둔다.
 - 개발 서버(`pnpm dev`)에서도 service worker가 등록된다. 이상하면 브라우저 개발자 도구 → Application → Service workers에서 해제한다.
