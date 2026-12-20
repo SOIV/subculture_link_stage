@@ -360,14 +360,31 @@
 	let sidePanelWidth = $state(0);
 	let chipsHeight = $state(0);
 	let cardHeight = $state(0);
-	let chipsTop = $derived(showOverlayChips && chipsHeight > 0 ? chipsHeight + 8 : 0);
+	let overlayChipsVisible = $derived((fullscreen || app) && showOverlayChips);
+	let chipsTop = $derived(overlayChipsVisible && chipsHeight > 0 ? chipsHeight + 8 : 0);
+	let fullscreenControlsStyle = $derived(
+		narrow && showOverlayChips
+			? `top: calc(env(safe-area-inset-top) + ${chipsTop + 8}px); right: max(0.75rem, env(safe-area-inset-right))`
+			: ''
+	);
+	let fullscreenCardStyle = $derived(
+		!narrow && showOverlayChips && chipsTop > 0
+			? `top: calc(env(safe-area-inset-top) + ${chipsTop + 4}px)`
+			: ''
+	);
+	let fullscreenLegendStyle = $derived(
+		narrow && showOverlayChips ? `top: calc(env(safe-area-inset-top) + ${chipsTop + 8}px)` : ''
+	);
 	let insets = $derived.by<Insets>(() => {
-		if (fullscreen || !app) {
-			// 휴대폰 세로 전체 화면은 카드가 아래를 덮는다.
-			return fullscreen && narrow && cardOpen
-				? { ...NO_INSETS, bottom: cardHeight + 12 }
-				: NO_INSETS;
+		if (fullscreen) {
+			return {
+				...NO_INSETS,
+				top: chipsTop,
+				// 휴대폰 세로 전체 화면은 카드가 아래를 덮는다.
+				bottom: narrow && cardOpen ? cardHeight + 12 : 0
+			};
 		}
+		if (!app) return NO_INSETS;
 		const card = cardOpen ? cardHeight + 12 : 0;
 		if (landscapePhone) {
 			return {
@@ -702,6 +719,19 @@
 	</div>
 {/snippet}
 
+{#snippet fullscreenChips()}
+	{#if showOverlayChips}
+		<!-- 전체 화면에서도 날짜·층·홀 버튼을 같은 모양으로 띄운다. 넓은 화면은 오른쪽 위 확대·닫기 버튼 자리를 비운다. -->
+		<div
+			data-map-ui
+			class="pointer-events-none absolute top-[env(safe-area-inset-top)] right-[env(safe-area-inset-right)] left-[env(safe-area-inset-left)] sm:right-[calc(env(safe-area-inset-right)+3.25rem)] [&>*]:pointer-events-auto"
+			bind:clientHeight={chipsHeight}
+		>
+			{@render chipsRow(true)}
+		</div>
+	{/if}
+{/snippet}
+
 {#snippet listContent()}
 	<div class="space-y-6">
 		{#if booths.length === 0}
@@ -903,20 +933,24 @@
 		>
 			{@render mapViewer(
 				insets,
-				fullscreen ? '' : `top: ${chipsTop + 8}px; right: max(0.75rem, env(safe-area-inset-right))`,
+				fullscreen
+					? fullscreenControlsStyle
+					: `top: ${chipsTop + 8}px; right: max(0.75rem, env(safe-area-inset-right))`,
 				fullscreen
 					? undefined
 					: landscapePhone
 						? 'right-[max(0.75rem,env(safe-area-inset-right))] bottom-3 w-80'
 						: 'inset-x-3',
-				fullscreen || landscapePhone ? '' : `bottom: ${sheetHeight + 8}px`
+				fullscreen ? fullscreenCardStyle : landscapePhone ? '' : `bottom: ${sheetHeight + 8}px`
 			)}
 			{#if fullscreen}
+				{@render fullscreenChips()}
 				<VenueMapLegendToggle
 					{locale}
 					features={floorFeatures}
 					bind:open={legendOpen}
 					class={fullscreenLegend}
+					style={fullscreenLegendStyle}
 				/>
 			{:else}
 				{#if showOverlayChips}
@@ -1087,13 +1121,20 @@
 						aria-modal={fullscreen ? 'true' : undefined}
 						aria-label={fullscreen ? t(locale, 'venueMap.title') : undefined}
 					>
-						{@render mapViewer(insets, '', undefined, '')}
+						{@render mapViewer(
+							insets,
+							fullscreen ? fullscreenControlsStyle : '',
+							undefined,
+							fullscreen ? fullscreenCardStyle : ''
+						)}
 						{#if fullscreen}
+							{@render fullscreenChips()}
 							<VenueMapLegendToggle
 								{locale}
 								features={floorFeatures}
 								bind:open={legendOpen}
 								class={fullscreenLegend}
+								style={fullscreenLegendStyle}
 							/>
 						{/if}
 					</div>
